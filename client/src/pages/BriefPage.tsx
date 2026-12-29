@@ -6,12 +6,29 @@ import { DownloadDropdown } from '../components/brief/DownloadDropdown';
 import { WorkspaceLayout } from '../components/WorkspaceLayout';
 import { briefToMarkdownString } from '../exporters/MarkdownExporter';
 import { useAnalysisStore } from '../store/useAnalysisStore';
-import type { BriefSection } from '../types/analysis';
+import type { BriefSection, BriefVersionSource } from '../types/analysis';
 import { buildStructuredBrief } from '../utils/briefDocumentBuilder';
 import { copyToClipboard } from '../utils/clipboard';
 
+const SOURCE_LABELS: Record<BriefVersionSource, string> = {
+  INITIAL: 'Initial AI',
+  MANUAL_EDIT: 'Manual edit',
+  AUTO_SYNC: 'Auto-sync',
+  STATUS_CHANGE: 'Status',
+  RESET: 'Reset',
+  RESTORE: 'Restored',
+};
+
 export const BriefPage: React.FC = () => {
-  const { analysis, isSaving, saveBrief, resetBrief, createShareLink, showToast } = useAnalysisStore();
+  const {
+    analysis,
+    isSaving,
+    saveBrief,
+    resetBrief,
+    restoreBriefVersion,
+    createShareLink,
+    showToast,
+  } = useAnalysisStore();
 
   const [title, setTitle] = useState('');
   const [clientName, setClientName] = useState('To be confirmed');
@@ -19,6 +36,11 @@ export const BriefPage: React.FC = () => {
   const [editingSectionId, setEditingSectionId] = useState<string | null>(null);
   const [activeSectionId, setActiveSectionId] = useState<string>('s1');
   const [confirmReset, setConfirmReset] = useState(false);
+  const [moreMenuOpen, setMoreMenuOpen] = useState(false);
+  const [historyOpen, setHistoryOpen] = useState(false);
+  const [historyTab, setHistoryTab] = useState<'versions' | 'activity'>('versions');
+  const [expandedDiffVersion, setExpandedDiffVersion] = useState<number | null>(null);
+  const [previewVersionNumber, setPreviewVersionNumber] = useState<number | null>(null);
 
   useEffect(() => {
     if (!analysis) return;
@@ -143,13 +165,44 @@ export const BriefPage: React.FC = () => {
   };
 
   const changeHistory = analysis.changeHistory ?? [];
+  const briefVersions = analysis.briefVersions ?? [];
+  const latestVersion = briefVersions.length > 0 ? briefVersions[briefVersions.length - 1].version : 1;
+  const previewVersion =
+    previewVersionNumber !== null
+      ? briefVersions.find((v) => v.version === previewVersionNumber) ?? null
+      : null;
+
+  const handleExportVersionPdf = async (ver: (typeof briefVersions)[number]) => {
+    try {
+      const versionDoc = buildStructuredBrief(
+        analysis,
+        ver.brief.title,
+        ver.brief.clientName,
+        ver.brief.sections
+      );
+      const { exportBriefToPdf } = await import('../exporters/PdfExporter');
+      const filename = await exportBriefToPdf(versionDoc);
+      showToast(`Downloaded v${ver.version} (${filename})`, 'success');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Failed to export PDF.', 'error');
+    }
+  };
 
   return (
     <WorkspaceLayout>
       <div className="brief-page-grid">
         {/* MIDDLE COLUMN: Title, Outstanding Box, Contents Navigation */}
         <aside className="brief-middle-col">
-          <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.15 }}>Your project brief</h1>
+          <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+            <h1 style={{ margin: 0, fontSize: 30, lineHeight: 1.15 }}>Your project brief</h1>
+            <span
+              className="br-badge"
+              style={{ background: '#FFD23F', border: '2px solid #111', fontWeight: 800, padding: '2px 8px' }}
+              title="Current brief version"
+            >
+              v{latestVersion}
+            </span>
+          </div>
 
           <div className="brief-open-box">
             <strong style={{ fontSize: 17 }}>
@@ -245,6 +298,88 @@ export const BriefPage: React.FC = () => {
             >
               Copy brief
             </button>
+
+            <div style={{ position: 'relative' }}>
+              <button
+                type="button"
+                className="br-btn-secondary"
+                aria-label="History and audit menu"
+                aria-expanded={moreMenuOpen}
+                style={{ minHeight: 44, minWidth: 40, padding: '0 10px', fontSize: 20, fontWeight: 900, lineHeight: 1 }}
+                onClick={() => setMoreMenuOpen((o) => !o)}
+              >
+                ⋮
+              </button>
+
+              {moreMenuOpen && (
+                <>
+                  <div
+                    style={{ position: 'fixed', inset: 0, zIndex: 40 }}
+                    onClick={() => setMoreMenuOpen(false)}
+                  />
+                  <div
+                    role="menu"
+                    style={{
+                      position: 'absolute',
+                      right: 0,
+                      top: 'calc(100% + 6px)',
+                      minWidth: 205,
+                      background: '#FFFFFF',
+                      border: '2px solid #111',
+                      boxShadow: '4px 4px 0 #111',
+                      zIndex: 50,
+                      display: 'flex',
+                      flexDirection: 'column',
+                    }}
+                  >
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setPreviewVersionNumber(null);
+                        setHistoryTab('versions');
+                        setHistoryOpen(true);
+                      }}
+                      style={{
+                        textAlign: 'left',
+                        padding: '10px 14px',
+                        background: 'transparent',
+                        border: 'none',
+                        borderBottom: '1px solid #E4E4E7',
+                        cursor: 'pointer',
+                        fontWeight: 600,
+                        fontSize: 14,
+                      }}
+                    >
+                      Brief versions (v{latestVersion})
+                    </button>
+
+                    <button
+                      type="button"
+                      role="menuitem"
+                      onClick={() => {
+                        setMoreMenuOpen(false);
+                        setPreviewVersionNumber(null);
+                        setHistoryTab('activity');
+                        setHistoryOpen(true);
+                      }}
+                      style={{
+                        textAlign: 'left',
+                        padding: '10px 14px',
+                        background: 'transparent',
+                        border: 'none',
+                        cursor: 'pointer',
+                        fontWeight: 600,
+                        fontSize: 14,
+                      }}
+                    >
+                      Audit &amp; activity log ({changeHistory.length})
+                    </button>
+                  </div>
+                </>
+              )}
+            </div>
           </div>
 
           <BriefDocument
@@ -265,33 +400,367 @@ export const BriefPage: React.FC = () => {
             onAddSection={handleAddSection}
           />
 
-          {changeHistory.length > 0 && (
-            <section className="br-card" style={{ padding: '16px 20px' }} aria-label="Change history">
-              <h2 style={{ margin: '0 0 10px', fontSize: 17 }}>Change history</h2>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
-                {[...changeHistory].reverse().map((entry) => (
-                  <div key={entry.id} style={{ borderTop: '1px solid #111', paddingTop: 8, fontSize: 14 }}>
-                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
-                      <strong>{entry.summary}</strong>
-                      <span className="br-meta" style={{ fontSize: 12 }}>
-                        {entry.actor} · {new Date(entry.timestamp).toLocaleString()}
-                      </span>
-                    </div>
-                    {entry.clientQuote && (
-                      <div style={{ marginTop: 4 }}>
-                        Client quote: “{entry.clientQuote}”{' '}
-                        <span
-                          className="br-badge"
-                          style={{ background: '#5CE08A', border: '1px solid #111', padding: '1px 6px' }}
+          {historyOpen && (
+            <div
+              className="br-modal-backdrop"
+              role="dialog"
+              aria-modal="true"
+              aria-label="Brief version and activity history"
+            >
+              <div className="br-modal" style={{ maxWidth: 680, maxHeight: '85vh', overflowY: 'auto' }}>
+                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10 }}>
+                  <div>
+                    <h2 style={{ margin: 0, fontSize: 20 }}>History &amp; audit</h2>
+                    <span className="br-meta" style={{ fontSize: 12 }}>
+                      Current: v{latestVersion} · {briefVersions.length} version{briefVersions.length === 1 ? '' : 's'} · {changeHistory.length} event{changeHistory.length === 1 ? '' : 's'}
+                    </span>
+                  </div>
+                  <button
+                    type="button"
+                    className="br-btn-secondary"
+                    style={{ minHeight: 32, padding: '4px 12px', fontSize: 13 }}
+                    onClick={() => setHistoryOpen(false)}
+                  >
+                    Close
+                  </button>
+                </div>
+
+                <div style={{ display: 'flex', gap: 8, borderBottom: '2px solid #111', paddingBottom: 8 }}>
+                  <button
+                    type="button"
+                    className="br-btn-secondary"
+                    style={{
+                      minHeight: 30,
+                      padding: '3px 12px',
+                      fontSize: 13,
+                      background: historyTab === 'versions' ? '#FFD23F' : '#FFFFFF',
+                      fontWeight: historyTab === 'versions' ? 700 : 500,
+                    }}
+                    onClick={() => setHistoryTab('versions')}
+                  >
+                    Versions ({briefVersions.length})
+                  </button>
+                  <button
+                    type="button"
+                    className="br-btn-secondary"
+                    style={{
+                      minHeight: 30,
+                      padding: '3px 12px',
+                      fontSize: 13,
+                      background: historyTab === 'activity' ? '#FFD23F' : '#FFFFFF',
+                      fontWeight: historyTab === 'activity' ? 700 : 500,
+                    }}
+                    onClick={() => setHistoryTab('activity')}
+                  >
+                    Activity log ({changeHistory.length})
+                  </button>
+                </div>
+
+                {historyTab === 'versions' && previewVersion && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                      <button
+                        type="button"
+                        className="br-btn-secondary"
+                        style={{ minHeight: 30, padding: '3px 10px', fontSize: 13 }}
+                        onClick={() => setPreviewVersionNumber(null)}
+                      >
+                        ← Back to versions
+                      </button>
+                      <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                        <button
+                          type="button"
+                          className="br-btn-secondary"
+                          style={{ minHeight: 30, padding: '3px 10px', fontSize: 13 }}
+                          onClick={() => void handleExportVersionPdf(previewVersion)}
                         >
-                          Client-provided
+                          Export v{previewVersion.version} PDF
+                        </button>
+                        {previewVersion.version !== latestVersion && (
+                          <button
+                            type="button"
+                            className="br-btn-primary"
+                            style={{ minHeight: 30, padding: '3px 12px', fontSize: 13 }}
+                            disabled={isSaving}
+                            onClick={() => {
+                              void restoreBriefVersion(previewVersion.version);
+                              setPreviewVersionNumber(null);
+                            }}
+                          >
+                            Restore v{previewVersion.version}
+                          </button>
+                        )}
+                      </div>
+                    </div>
+
+                    <div style={{ border: '2px solid #111', padding: 14, background: '#FFFDF7' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                        <strong style={{ fontSize: 17 }}>{previewVersion.brief.title}</strong>
+                        <span className="br-badge" style={{ background: '#FFD23F', border: '1px solid #111', padding: '1px 8px', fontWeight: 800 }}>
+                          v{previewVersion.version} · {previewVersion.brief.statusLabel}
                         </span>
                       </div>
+                      <div className="br-meta" style={{ fontSize: 12, marginBottom: 12 }}>
+                        Client: {previewVersion.brief.clientName} · {previewVersion.actor} · {new Date(previewVersion.createdAt).toLocaleString()}
+                      </div>
+                      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                        {previewVersion.brief.sections.map((sec) => (
+                          <div key={sec.id || sec.key} style={{ borderTop: '1px solid #E4E4E7', paddingTop: 8 }}>
+                            <strong style={{ fontSize: 14, display: 'block', marginBottom: 3 }}>{sec.heading}</strong>
+                            <div style={{ fontSize: 13, whiteSpace: 'pre-wrap' }}>{sec.content}</div>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  </div>
+                )}
+
+                {historyTab === 'versions' && !previewVersion && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {briefVersions.length === 0 ? (
+                      <span className="br-meta" style={{ fontSize: 13 }}>No saved versions yet.</span>
+                    ) : (
+                      [...briefVersions].reverse().map((ver) => {
+                        const prevVer = briefVersions.find((v) => v.version === ver.version - 1);
+                        const isLatest = ver.version === latestVersion;
+                        const isExpanded = expandedDiffVersion === ver.version;
+                        const prevByKey = new Map(
+                          (prevVer?.brief.sections ?? []).map((s) => [s.id || s.key, s])
+                        );
+                        const changedSectionPairs = prevVer
+                          ? ver.brief.sections
+                              .map((sec) => ({
+                                sec,
+                                oldSec: prevByKey.get(sec.id || sec.key),
+                              }))
+                              .filter(
+                                ({ sec, oldSec }) =>
+                                  !oldSec ||
+                                  oldSec.heading !== sec.heading ||
+                                  oldSec.content !== sec.content
+                              )
+                          : [];
+
+                        return (
+                          <div key={ver.version} style={{ borderTop: '1px solid #E4E4E7', paddingTop: 8, fontSize: 13 }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                                <span
+                                  className="br-badge"
+                                  style={{
+                                    background: isLatest ? '#FFD23F' : '#F4F4F5',
+                                    border: '1.5px solid #111',
+                                    fontWeight: 800,
+                                    padding: '1px 6px',
+                                  }}
+                                >
+                                  v{ver.version}
+                                </span>
+                                <span className="br-meta" style={{ fontSize: 12 }}>
+                                  [{SOURCE_LABELS[ver.source]}]
+                                </span>
+                                <strong>{ver.summary}</strong>
+                              </div>
+                              <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                                <span className="br-meta" style={{ fontSize: 12 }}>
+                                  {ver.actor} · {new Date(ver.createdAt).toLocaleString()}
+                                </span>
+                                <button
+                                  type="button"
+                                  style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    padding: 0,
+                                    cursor: 'pointer',
+                                    textDecoration: 'underline',
+                                    fontWeight: 700,
+                                    fontSize: 12,
+                                  }}
+                                  onClick={() => setPreviewVersionNumber(ver.version)}
+                                >
+                                  Open
+                                </button>
+                                <button
+                                  type="button"
+                                  style={{
+                                    background: 'none',
+                                    border: 'none',
+                                    padding: 0,
+                                    cursor: 'pointer',
+                                    textDecoration: 'underline',
+                                    fontWeight: 700,
+                                    fontSize: 12,
+                                  }}
+                                  onClick={() => void handleExportVersionPdf(ver)}
+                                >
+                                  PDF
+                                </button>
+                                {prevVer && (
+                                  <button
+                                    type="button"
+                                    style={{
+                                      background: 'none',
+                                      border: 'none',
+                                      padding: 0,
+                                      cursor: 'pointer',
+                                      textDecoration: 'underline',
+                                      fontWeight: 700,
+                                      fontSize: 12,
+                                    }}
+                                    onClick={() =>
+                                      setExpandedDiffVersion(isExpanded ? null : ver.version)
+                                    }
+                                  >
+                                    {isExpanded ? 'Hide diff' : 'Diff'}
+                                  </button>
+                                )}
+                                {!isLatest && (
+                                  <button
+                                    type="button"
+                                    style={{
+                                      background: 'none',
+                                      border: 'none',
+                                      padding: 0,
+                                      cursor: 'pointer',
+                                      textDecoration: 'underline',
+                                      fontWeight: 700,
+                                      fontSize: 12,
+                                    }}
+                                    disabled={isSaving}
+                                    onClick={() => void restoreBriefVersion(ver.version)}
+                                  >
+                                    Restore
+                                  </button>
+                                )}
+                              </div>
+                            </div>
+
+                            {ver.changedSections.length > 0 && (
+                              <div className="br-meta" style={{ fontSize: 12, marginTop: 2 }}>
+                                Changed: {ver.changedSections.join(', ')}
+                                {ver.shareTokenSnapshot ? ' · Shared link active' : ''}
+                              </div>
+                            )}
+
+                            {isExpanded && prevVer && (
+                              <div
+                                style={{
+                                  marginTop: 8,
+                                  padding: 10,
+                                  background: '#FAFAFA',
+                                  border: '1.5px solid #111',
+                                  display: 'flex',
+                                  flexDirection: 'column',
+                                  gap: 8,
+                                }}
+                              >
+                                {prevVer.brief.statusLabel !== ver.brief.statusLabel && (
+                                  <div style={{ fontSize: 12 }}>
+                                    <strong>Status:</strong>{' '}
+                                    <span style={{ background: '#FEE2E2', padding: '1px 4px' }}>
+                                      {prevVer.brief.statusLabel}
+                                    </span>{' '}
+                                    →{' '}
+                                    <span style={{ background: '#DCFCE7', padding: '1px 4px' }}>
+                                      {ver.brief.statusLabel}
+                                    </span>
+                                  </div>
+                                )}
+                                {changedSectionPairs.length === 0 &&
+                                prevVer.brief.statusLabel === ver.brief.statusLabel ? (
+                                  <span className="br-meta" style={{ fontSize: 12 }}>
+                                    Metadata updated.
+                                  </span>
+                                ) : (
+                                  changedSectionPairs.map(({ sec, oldSec }) => (
+                                    <div key={sec.id || sec.key} style={{ fontSize: 12 }}>
+                                      <strong style={{ display: 'block', marginBottom: 4 }}>
+                                        {sec.heading}
+                                      </strong>
+                                      {oldSec && (
+                                        <div
+                                          style={{
+                                            background: '#FEE2E2',
+                                            padding: '4px 8px',
+                                            borderLeft: '3px solid #DC2626',
+                                            marginBottom: 4,
+                                            whiteSpace: 'pre-wrap',
+                                          }}
+                                        >
+                                          − {oldSec.content}
+                                        </div>
+                                      )}
+                                      <div
+                                        style={{
+                                          background: '#DCFCE7',
+                                          padding: '4px 8px',
+                                          borderLeft: '3px solid #16A34A',
+                                          whiteSpace: 'pre-wrap',
+                                        }}
+                                      >
+                                        + {sec.content}
+                                      </div>
+                                    </div>
+                                  ))
+                                )}
+                              </div>
+                            )}
+                          </div>
+                        );
+                      })
                     )}
                   </div>
-                ))}
+                )}
+
+                {historyTab === 'activity' && (
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                    {changeHistory.length === 0 ? (
+                      <span className="br-meta" style={{ fontSize: 13 }}>No activity logged yet.</span>
+                    ) : (
+                      [...changeHistory].reverse().map((entry) => (
+                        <div key={entry.id} style={{ borderTop: '1px solid #E4E4E7', paddingTop: 8, fontSize: 13 }}>
+                          <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                            <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              {entry.version && (
+                                <span
+                                  className="br-badge"
+                                  style={{ background: '#FFD23F', border: '1px solid #111', padding: '0 6px', fontSize: 11, fontWeight: 800 }}
+                                >
+                                  v{entry.version}
+                                </span>
+                              )}
+                              {entry.shareToken && (
+                                <span
+                                  className="br-badge"
+                                  style={{ background: '#E0F2FE', border: '1px solid #111', padding: '0 6px', fontSize: 11 }}
+                                >
+                                  Review link
+                                </span>
+                              )}
+                              <strong>{entry.summary}</strong>
+                            </div>
+                            <span className="br-meta" style={{ fontSize: 12 }}>
+                              {entry.actor} · {new Date(entry.timestamp).toLocaleString()}
+                            </span>
+                          </div>
+                          {entry.clientQuote && (
+                            <div style={{ marginTop: 4 }}>
+                              Client quote: “{entry.clientQuote}”{' '}
+                              <span
+                                className="br-badge"
+                                style={{ background: '#5CE08A', border: '1px solid #111', padding: '1px 6px' }}
+                              >
+                                Client-provided
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      ))
+                    )}
+                  </div>
+                )}
               </div>
-            </section>
+            </div>
           )}
         </div>
       </div>

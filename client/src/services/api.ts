@@ -198,6 +198,11 @@ export const analysisApi = {
     return data;
   },
 
+  async restoreBriefVersion(id: string, version: number): Promise<Analysis> {
+    const { data } = await api.post<Analysis>(`/analyses/${id}/brief/restore`, { version });
+    return data;
+  },
+
   async rejectClientResponse(id: string, responseId: string): Promise<Analysis> {
     const { data } = await api.post<Analysis>(
       `/analyses/${id}/responses/${encodeURIComponent(responseId)}/reject`

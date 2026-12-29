@@ -1,7 +1,8 @@
-import React from 'react';
+import React, { useCallback } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { WorkspaceLayout } from '../components/WorkspaceLayout';
 import { getCategorySample } from '../constants/sampleRequests';
+import { useVoiceDictation } from '../hooks/useVoiceDictation';
 import { MAX_REQUEST_CHARS, useAnalysisStore } from '../store/useAnalysisStore';
 import type { ProjectType } from '../types/analysis';
 
@@ -52,11 +53,31 @@ export const AnalyzePage: React.FC = () => {
     insertCategorySample,
     clearDraft,
     analyzeRequest,
+    showToast,
   } = useAnalysisStore();
 
   const categorySample = getCategorySample(projectType);
 
+  const handleVoiceText = useCallback(
+    (nextText: string) => {
+      setDraftRequest(nextText.slice(0, MAX_REQUEST_CHARS));
+    },
+    [setDraftRequest]
+  );
+
+  const {
+    isSupported: isVoiceSupported,
+    isListening,
+    toggle: toggleVoice,
+    stop: stopVoice,
+  } = useVoiceDictation({
+    getText: () => useAnalysisStore.getState().draftRequest,
+    onTextChange: handleVoiceText,
+    onError: (msg) => showToast(msg, 'error'),
+  });
+
   const handleAnalyze = async () => {
+    stopVoice();
     const result = await analyzeRequest();
     if (result) {
       navigate('/results');
@@ -128,23 +149,75 @@ export const AnalyzePage: React.FC = () => {
           </div>
 
           <div style={{ padding: '16px 24px 24px' }}>
-            <textarea
-              id="client-request-input"
-              value={draftRequest}
-              onChange={(e) => setDraftRequest(e.target.value)}
-              onKeyDown={handleKeyDown}
-              maxLength={MAX_REQUEST_CHARS}
-              placeholder="Example: I need a modern website for my restaurant with online ordering…"
-              style={{
-                width: '100%',
-                height: 200,
-                padding: 16,
-                border: '2px solid #111',
-                borderRadius: 0,
-                font: "400 16px/1.55 var(--font-body)",
-                resize: 'vertical',
-              }}
-            />
+            <div style={{ position: 'relative' }}>
+              <textarea
+                id="client-request-input"
+                value={draftRequest}
+                onChange={(e) => setDraftRequest(e.target.value)}
+                onKeyDown={handleKeyDown}
+                maxLength={MAX_REQUEST_CHARS}
+                placeholder="Example: I need a modern website for my restaurant with online ordering…"
+                style={{
+                  width: '100%',
+                  height: 200,
+                  padding: '16px 48px 42px 16px',
+                  border: '2px solid #111',
+                  borderRadius: 0,
+                  font: "400 16px/1.55 var(--font-body)",
+                  resize: 'vertical',
+                }}
+              />
+              {isVoiceSupported && (
+                <button
+                  type="button"
+                  aria-pressed={isListening}
+                  aria-label={isListening ? 'Stop voice dictation' : 'Voice to text'}
+                  title={isListening ? 'Listening… click to stop' : 'Voice to text'}
+                  onClick={toggleVoice}
+                  disabled={isAnalyzing}
+                  style={{
+                    position: 'absolute',
+                    right: 12,
+                    bottom: 14,
+                    width: 28,
+                    height: 28,
+                    padding: 0,
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    background: isListening ? '#FFD23F' : '#FFFDF7',
+                    color: '#111',
+                    border: isListening ? '1.5px solid #111' : '1px solid rgba(17,17,17,0.28)',
+                    cursor: isAnalyzing ? 'not-allowed' : 'pointer',
+                  }}
+                >
+                  {isListening ? (
+                    <span className="br-voice-bars" aria-hidden="true">
+                      <span />
+                      <span />
+                      <span />
+                      <span />
+                    </span>
+                  ) : (
+                    <svg
+                      width="14"
+                      height="14"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      strokeWidth="2.2"
+                      strokeLinecap="round"
+                      strokeLinejoin="round"
+                      aria-hidden="true"
+                    >
+                      <path d="M12 2a3 3 0 0 0-3 3v7a3 3 0 0 0 6 0V5a3 3 0 0 0-3-3Z" />
+                      <path d="M19 10v2a7 7 0 0 1-14 0v-2" />
+                      <line x1="12" x2="12" y1="19" y2="22" />
+                    </svg>
+                  )}
+                </button>
+              )}
+            </div>
             <div
               style={{
                 display: 'flex',

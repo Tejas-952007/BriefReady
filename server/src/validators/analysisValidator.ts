@@ -160,3 +160,7 @@ export const requestClarificationSchema = z.object({
     .optional()
     .transform((s) => s || 'Could you please provide more specific details?'),
 });
+
+export const restoreBriefVersionSchema = z.object({
+  version: z.coerce.number().int().positive(),
+});
