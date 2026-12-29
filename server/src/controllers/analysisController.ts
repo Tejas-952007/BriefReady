@@ -7,6 +7,7 @@ import {
   createShareLinkSchema,
   PROJECT_TYPES,
   requestClarificationSchema,
+  restoreBriefVersionSchema,
   submitClientResponseSchema,
   updateAnalysisSchema,
   updateChecklistItemSchema,
@@ -242,6 +243,19 @@ export class AnalysisController {
         paramStr(req.params.id),
         paramStr(req.params.responseId),
         parsed.note
+      );
+      res.json(doc);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async restoreBriefVersion(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const parsed = restoreBriefVersionSchema.parse(req.body);
+      const doc = await AnalysisService.restoreBriefVersion(
+        paramStr(req.params.id),
+        parsed.version
       );
       res.json(doc);
     } catch (err) {

@@ -178,6 +178,25 @@ export interface ClientResponseItem {
   reviewedAt?: string;
 }
 
+export type BriefVersionSource =
+  | 'INITIAL'
+  | 'MANUAL_EDIT'
+  | 'AUTO_SYNC'
+  | 'STATUS_CHANGE'
+  | 'RESET'
+  | 'RESTORE';
+
+export interface BriefVersionEntry {
+  version: number;
+  brief: ProjectBrief;
+  summary: string;
+  actor: string;
+  source: BriefVersionSource;
+  changedSections: string[];
+  shareTokenSnapshot?: string;
+  createdAt: string;
+}
+
 export interface ChangeHistoryEntry {
   id: string;
   action:
@@ -185,10 +204,17 @@ export interface ChangeHistoryEntry {
     | 'CLIENT_ANSWER_REJECTED'
     | 'CLIENT_CLARIFICATION_REQUESTED'
     | 'SHARE_CREATED'
-    | 'SHARE_REVOKED';
+    | 'SHARE_VIEWED'
+    | 'SHARE_REVOKED'
+    | 'BRIEF_EDITED'
+    | 'BRIEF_APPROVED'
+    | 'BRIEF_AUTO_SYNCED'
+    | 'BRIEF_RESTORED';
   summary: string;
   clientQuote?: string;
   actor: string;
+  version?: number;
+  shareToken?: string;
   timestamp: string;
 }
 
@@ -215,6 +241,7 @@ export interface AnalysisDTO {
   shareRevoked?: boolean;
   clientResponses?: ClientResponseItem[];
   changeHistory?: ChangeHistoryEntry[];
+  briefVersions?: BriefVersionEntry[];
   createdAt: string;
   updatedAt: string;
 }

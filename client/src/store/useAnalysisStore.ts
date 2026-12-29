@@ -115,6 +115,7 @@ interface AnalysisState {
   loadAnalysis: (id?: string) => Promise<Analysis | null>;
   saveBrief: (brief: Partial<ProjectBrief>) => Promise<void>;
   resetBrief: () => Promise<void>;
+  restoreBriefVersion: (version: number) => Promise<void>;
   addRequirement: (payload: {
     status: RequirementStatus;
     title: string;
@@ -297,6 +298,25 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
     try {
       const updated = await analysisApi.update(analysis.id, { resetBrief: true });
       set({ analysis: updated, isSaving: false, toast: { message: 'Brief reset to compiled requirements.', tone: 'success' } });
+    } catch (err) {
+      const msg = extractApiError(err);
+      set({ error: msg, isSaving: false, toast: { message: msg, tone: 'error' } });
+    }
+  },
+
+  restoreBriefVersion: async (version) => {
+    const analysis = get().analysis;
+    if (!analysis || get().isSaving) return;
+    set({ isSaving: true, error: null });
+    try {
+      const updated = await analysisApi.restoreBriefVersion(analysis.id, version);
+      const recentAnalyses = upsertRecent(get().recentAnalyses, updated);
+      set({
+        analysis: updated,
+        recentAnalyses,
+        isSaving: false,
+        toast: { message: `Restored brief from v${version}.`, tone: 'success' },
+      });
     } catch (err) {
       const msg = extractApiError(err);
       set({ error: msg, isSaving: false, toast: { message: msg, tone: 'error' } });

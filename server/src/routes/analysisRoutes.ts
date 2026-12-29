@@ -11,6 +11,7 @@ router.post('/share/:token/respond', publicShareRateLimiter, AnalysisController.
 router.post('/', aiRateLimiter, AnalysisController.create);
 router.get('/:id', AnalysisController.getById);
 router.patch('/:id', AnalysisController.update);
+router.post('/:id/brief/restore', AnalysisController.restoreBriefVersion);
 router.delete('/:id', AnalysisController.remove);
 router.post('/:id/reanalyze', aiRateLimiter, AnalysisController.reanalyze);
 

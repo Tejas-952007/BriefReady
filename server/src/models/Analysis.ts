@@ -1,5 +1,6 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import {
+  BriefVersionEntry,
   ChangeHistoryEntry,
   ChecklistItem,
   ClientQuestion,
@@ -22,6 +23,7 @@ export interface AnalysisDoc extends Document {
   shareRevoked?: boolean;
   clientResponses: ClientResponseItem[];
   changeHistory: ChangeHistoryEntry[];
+  briefVersions: BriefVersionEntry[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -203,14 +205,39 @@ const ChangeHistorySchema = new Schema(
         'CLIENT_ANSWER_REJECTED',
         'CLIENT_CLARIFICATION_REQUESTED',
         'SHARE_CREATED',
+        'SHARE_VIEWED',
         'SHARE_REVOKED',
+        'BRIEF_EDITED',
+        'BRIEF_APPROVED',
+        'BRIEF_AUTO_SYNCED',
+        'BRIEF_RESTORED',
       ],
       required: true,
     },
     summary: { type: String, required: true },
     clientQuote: { type: String },
     actor: { type: String, required: true },
+    version: { type: Number },
+    shareToken: { type: String },
     timestamp: { type: String, required: true },
+  },
+  { _id: false }
+);
+
+const BriefVersionSchema = new Schema(
+  {
+    version: { type: Number, required: true },
+    brief: { type: BriefSchema, required: true },
+    summary: { type: String, required: true },
+    actor: { type: String, required: true },
+    source: {
+      type: String,
+      enum: ['INITIAL', 'MANUAL_EDIT', 'AUTO_SYNC', 'STATUS_CHANGE', 'RESET', 'RESTORE'],
+      required: true,
+    },
+    changedSections: { type: [String], default: [] },
+    shareTokenSnapshot: { type: String },
+    createdAt: { type: String, required: true },
   },
   { _id: false }
 );
@@ -240,6 +267,7 @@ const AnalysisSchema = new Schema<AnalysisDoc>(
     shareRevoked: { type: Boolean, default: false },
     clientResponses: { type: [ClientResponseSchema], default: [] },
     changeHistory: { type: [ChangeHistorySchema], default: [] },
+    briefVersions: { type: [BriefVersionSchema], default: [] },
   },
   {
     timestamps: true,

@@ -3,6 +3,8 @@ import mongoose from 'mongoose';
 import { AppError } from '../middleware/errorHandler.js';
 import { AnalysisDoc, AnalysisModel } from '../models/Analysis.js';
 import {
+  BriefVersionEntry,
+  BriefVersionSource,
   ChangeHistoryEntry,
   ChecklistItem,
   ClientQuestion,
@@ -31,7 +33,93 @@ function makeId(prefix: string): string {
   return `${prefix}-${crypto.randomUUID().slice(0, 8)}`;
 }
 
+function cloneBrief(brief: ProjectBrief): ProjectBrief {
+  return JSON.parse(JSON.stringify(brief)) as ProjectBrief;
+}
+
+function computeChangedSections(prev: ProjectBrief, next: ProjectBrief): string[] {
+  const changed: string[] = [];
+  if (prev.title !== next.title) changed.push('Project title');
+  if ((prev.clientName ?? '') !== (next.clientName ?? '')) changed.push('Client name');
+  if (prev.statusLabel !== next.statusLabel) {
+    changed.push(`Status (${prev.statusLabel} → ${next.statusLabel})`);
+  }
+
+  const prevByKey = new Map(prev.sections.map((s) => [s.id || s.key, s]));
+  const nextByKey = new Map(next.sections.map((s) => [s.id || s.key, s]));
+
+  for (const sec of next.sections) {
+    const old = prevByKey.get(sec.id || sec.key);
+    if (!old) {
+      changed.push(`${sec.heading} (added)`);
+    } else if (old.heading !== sec.heading || old.content !== sec.content) {
+      changed.push(sec.heading);
+    }
+  }
+  for (const sec of prev.sections) {
+    if (!nextByKey.has(sec.id || sec.key)) {
+      changed.push(`${sec.heading} (removed)`);
+    }
+  }
+  return changed;
+}
+
 export class AnalysisService {
+  private static recordBriefVersion(
+    doc: AnalysisDoc,
+    opts: {
+      source: BriefVersionSource;
+      actor: string;
+      summary: string;
+      historyAction?: ChangeHistoryEntry['action'];
+      clientQuote?: string;
+    }
+  ): BriefVersionEntry {
+    doc.briefVersions = doc.briefVersions ?? [];
+    const prev = doc.briefVersions[doc.briefVersions.length - 1];
+    const nextVersion = (prev?.version ?? 0) + 1;
+    const now = new Date().toISOString();
+    const changedSections = prev
+      ? computeChangedSections(prev.brief, doc.brief)
+      : doc.brief.sections.map((s) => s.heading);
+    const activeShareToken =
+      doc.shareToken && !doc.shareRevoked ? doc.shareToken : undefined;
+
+    const entry: BriefVersionEntry = {
+      version: nextVersion,
+      brief: cloneBrief(doc.brief),
+      summary: opts.summary,
+      actor: opts.actor,
+      source: opts.source,
+      changedSections,
+      shareTokenSnapshot: activeShareToken,
+      createdAt: now,
+    };
+
+    doc.briefVersions.push(entry);
+    if (doc.briefVersions.length > 50) {
+      doc.briefVersions = doc.briefVersions.slice(-50);
+    }
+    doc.markModified('briefVersions');
+
+    if (opts.historyAction) {
+      doc.changeHistory = doc.changeHistory ?? [];
+      doc.changeHistory.push({
+        id: makeId('hist'),
+        action: opts.historyAction,
+        summary: `${opts.summary} (v${nextVersion})`,
+        clientQuote: opts.clientQuote,
+        actor: opts.actor,
+        version: nextVersion,
+        shareToken: activeShareToken,
+        timestamp: now,
+      });
+      doc.markModified('changeHistory');
+    }
+
+    return entry;
+  }
+
   static async createAnalysis(
     originalRequest: string,
     projectType: ProjectType
@@ -41,6 +129,16 @@ export class AnalysisService {
     const checklist = ChecklistService.generate(requirements);
     const questions = QuestionGenerator.generate(requirements);
 
+    const initialVersion: BriefVersionEntry = {
+      version: 1,
+      brief: cloneBrief(brief),
+      summary: 'Initial project brief compiled.',
+      actor: 'System (AI)',
+      source: 'INITIAL',
+      changedSections: brief.sections.map((s) => s.heading),
+      createdAt: new Date().toISOString(),
+    };
+
     const doc = await AnalysisModel.create({
       originalRequest,
       projectType,
@@ -49,6 +147,7 @@ export class AnalysisService {
       brief,
       checklist,
       questions,
+      briefVersions: [initialVersion],
     });
 
     return doc;
@@ -72,6 +171,12 @@ export class AnalysisService {
     doc.brief = BriefCompiler.compile(requirements, nextType, doc.brief, doc.originalRequest);
     doc.checklist = ChecklistService.generate(requirements);
     doc.questions = QuestionGenerator.generate(requirements, undefined, doc.questions);
+    this.recordBriefVersion(doc, {
+      source: 'INITIAL',
+      actor: 'System (AI)',
+      summary: 'Brief recompiled after re-analysis.',
+      historyAction: 'BRIEF_EDITED',
+    });
     await doc.save();
     return doc;
   }
@@ -117,10 +222,18 @@ export class AnalysisService {
       doc.projectType = payload.projectType;
     }
 
+    const prevBriefSnapshot = cloneBrief(doc.brief);
+
     if (payload.resetBrief) {
       doc.brief = BriefCompiler.compile(doc.requirements, doc.projectType, {
         ...doc.brief,
         userEdited: false,
+      });
+      this.recordBriefVersion(doc, {
+        source: 'RESET',
+        actor: 'Owner',
+        summary: 'Brief reset to compiled scope.',
+        historyAction: 'BRIEF_EDITED',
       });
     } else if (payload.brief) {
       doc.brief = {
@@ -129,6 +242,22 @@ export class AnalysisService {
         userEdited: true,
         lastCompiledAt: new Date().toISOString(),
       };
+      const changed = computeChangedSections(prevBriefSnapshot, doc.brief);
+      const isStatusOnly =
+        changed.length === 1 && prevBriefSnapshot.statusLabel !== doc.brief.statusLabel;
+      if (changed.length > 0) {
+        this.recordBriefVersion(doc, {
+          source: isStatusOnly ? 'STATUS_CHANGE' : 'MANUAL_EDIT',
+          actor: 'Owner',
+          summary: isStatusOnly
+            ? `Brief status changed to ${doc.brief.statusLabel}.`
+            : `Updated brief (${changed.slice(0, 3).join(', ')}${changed.length > 3 ? '…' : ''}).`,
+          historyAction:
+            isStatusOnly && doc.brief.statusLabel.toUpperCase().includes('APPROVED')
+              ? 'BRIEF_APPROVED'
+              : 'BRIEF_EDITED',
+        });
+      }
     }
 
     if (payload.addRequirement) {
@@ -519,7 +648,17 @@ export class AnalysisService {
         q.answered = updates.answer.trim().length > 0;
       }
       if (updates.answer.trim().length > 0) {
+        const prevBrief = cloneBrief(doc.brief);
         this.syncAnswerToBrief(doc, q, updates.answer.trim());
+        const changed = computeChangedSections(prevBrief, doc.brief);
+        if (changed.length > 0) {
+          this.recordBriefVersion(doc, {
+            source: 'AUTO_SYNC',
+            actor: 'Owner',
+            summary: `Synced answer for "${q.text}" into brief.`,
+            historyAction: 'BRIEF_AUTO_SYNCED',
+          });
+        }
       }
     }
 
@@ -726,7 +865,47 @@ export class AnalysisService {
 
   static async getPublicReviewByToken(token: string): Promise<PublicReviewDTO> {
     const doc = await this.getActiveSharedDoc(token);
+    const now = Date.now();
+    doc.changeHistory = doc.changeHistory ?? [];
+    const lastView = [...doc.changeHistory]
+      .reverse()
+      .find((e) => e.action === 'SHARE_VIEWED' && e.shareToken === token);
+    const lastViewMs = lastView ? new Date(lastView.timestamp).getTime() : 0;
+    if (!lastView || now - lastViewMs > 5 * 60 * 1000) {
+      doc.changeHistory.push({
+        id: makeId('hist'),
+        action: 'SHARE_VIEWED',
+        summary: 'Client opened the shared review link.',
+        actor: 'Client',
+        shareToken: token,
+        timestamp: new Date(now).toISOString(),
+      });
+      doc.markModified('changeHistory');
+      await doc.save();
+    }
     return this.toPublicReview(doc);
+  }
+
+  static async restoreBriefVersion(id: string, version: number): Promise<AnalysisDoc> {
+    const doc = await this.getAnalysisById(id);
+    const target = (doc.briefVersions ?? []).find((v) => v.version === version);
+    if (!target) {
+      throw new AppError(`Brief version v${version} not found.`, 404, 'VERSION_NOT_FOUND');
+    }
+
+    doc.brief = {
+      ...cloneBrief(target.brief),
+      lastCompiledAt: new Date().toISOString(),
+    };
+    this.recordBriefVersion(doc, {
+      source: 'RESTORE',
+      actor: 'Owner',
+      summary: `Restored brief from v${version}.`,
+      historyAction: 'BRIEF_RESTORED',
+    });
+    doc.markModified('brief');
+    await doc.save();
+    return doc;
   }
 
   static async submitClientResponses(
@@ -798,6 +977,7 @@ export class AnalysisService {
     resp.reviewedAt = now;
 
     const q = doc.questions.find((item) => item.id === resp.questionId);
+    const prevBrief = cloneBrief(doc.brief);
     if (q) {
       q.answer = resp.answer;
       q.answered = true;
@@ -822,12 +1002,25 @@ export class AnalysisService {
     }
 
     doc.changeHistory = doc.changeHistory ?? [];
+    const briefChanged = computeChangedSections(prevBrief, doc.brief);
+    let syncedVersion: number | undefined;
+    if (briefChanged.length > 0) {
+      const ver = this.recordBriefVersion(doc, {
+        source: 'AUTO_SYNC',
+        actor: resp.responderName || 'Client',
+        summary: `Accepted client answer synced into brief.`,
+      });
+      syncedVersion = ver.version;
+    }
+
     const histEntry: ChangeHistoryEntry = {
       id: makeId('hist'),
       action: 'CLIENT_ANSWER_ACCEPTED',
       summary: `Accepted client answer for "${resp.questionText}"`,
       clientQuote: resp.answer,
       actor: resp.responderName || 'Client',
+      version: syncedVersion,
+      shareToken: doc.shareToken && !doc.shareRevoked ? doc.shareToken : undefined,
       timestamp: now,
     };
     doc.changeHistory.push(histEntry);
