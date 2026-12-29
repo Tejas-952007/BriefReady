@@ -224,12 +224,14 @@ Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/pu
 Briefready/
 ├── .env.example
 ├── .gitignore
+├── LICENSE
 ├── package.json
 ├── README.md
 ├── client/
 │   ├── index.html
 │   ├── package.json
 │   ├── tsconfig.json
+│   ├── vercel.json
 │   ├── vite.config.ts
 │   ├── public/
 │   │   └── assets/
@@ -238,7 +240,9 @@ Briefready/
 │   └── src/
 │       ├── App.tsx
 │       ├── main.tsx
+│       ├── vite-env.d.ts
 │       ├── components/
+│       │   ├── AnalysisEmptyState.tsx
 │       │   ├── WorkspaceLayout.tsx
 │       │   └── brief/
 │       │       ├── BriefDocument.tsx
@@ -246,6 +250,8 @@ Briefready/
 │       │       ├── BriefMetadata.tsx
 │       │       ├── BriefSection.tsx
 │       │       └── DownloadDropdown.tsx
+│       ├── constants/
+│       │   └── sampleRequests.ts
 │       ├── exporters/
 │       │   ├── DocxExporter.ts
 │       │   ├── MarkdownExporter.ts
@@ -254,6 +260,7 @@ Briefready/
 │       │   ├── AnalyzePage.tsx
 │       │   ├── BriefPage.tsx
 │       │   ├── ChecklistPage.tsx
+│       │   ├── ClientReviewPage.tsx
 │       │   ├── LandingPage.tsx
 │       │   ├── QuestionsPage.tsx
 │       │   └── ResultsPage.tsx
@@ -268,35 +275,93 @@ Briefready/
 │       └── utils/
 │           ├── briefDocumentBuilder.ts
 │           ├── clipboard.ts
-│           └── logoLoader.ts
+│           ├── logoLoader.ts
+│           └── outreach.ts
+├── docs/
+│   ├── API_CONTRACT.md
+│   ├── ARCHITECTURE.md
+│   ├── BENCHMARK_REPORT.json
+│   ├── BENCHMARK_REPORT.md
+│   ├── PROJECT_AUDIT.md
+│   ├── TESTING_REPORT.md
+│   ├── demo/
+│   │   ├── briefready-demo.mp4
+│   │   └── briefready-preview.gif
+│   └── screenshots/
+│       ├── architecture.png
+│       ├── brief.png
+│       ├── checklist.png
+│       ├── landing.png
+│       ├── questions.png
+│       ├── results.png
+│       ├── workflow.png
+│       └── workspace.png
 └── server/
     ├── package.json
     ├── tsconfig.json
     └── src/
         ├── app.ts
         ├── server.ts
+        ├── __tests__/
+        │   ├── api.test.ts
+        │   ├── categorySamples.test.ts
+        │   ├── collaboration.test.ts
+        │   ├── outreach.test.ts
+        │   └── reliability.test.ts
         ├── config/
-        │   └── db.ts
+        │   ├── db.ts
+        │   └── env.ts
         ├── controllers/
         │   └── analysisController.ts
+        ├── evaluation/
+        │   ├── __tests__/
+        │   │   └── metrics.test.ts
+        │   ├── benchmarkRunner.ts
+        │   ├── metrics.ts
+        │   └── runCliBenchmark.ts
         ├── middleware/
-        │   └── errorHandler.ts
+        │   ├── errorHandler.ts
+        │   ├── rateLimiter.ts
+        │   └── validateRequest.ts
         ├── models/
         │   └── Analysis.ts
         ├── routes/
         │   └── analysisRoutes.ts
         ├── services/
+        │   ├── __tests__/
+        │   │   ├── adaptiveIntelligence.test.ts
+        │   │   ├── analysisEngine.test.ts
+        │   │   ├── briefDocumentBuilder.test.ts
+        │   │   ├── briefready.test.ts
+        │   │   ├── evaluation.test.ts
+        │   │   └── evaluationDataset.ts
         │   ├── AnalysisService.ts
         │   ├── BriefCompiler.ts
         │   ├── ChecklistService.ts
+        │   ├── geminiService.ts
+        │   ├── MissingDetector.ts
+        │   ├── PendingDecisionExtractor.ts
         │   ├── QuestionGenerator.ts
         │   ├── QuoteVerifier.ts
-        │   └── RequirementAnalyzer.ts
+        │   ├── RequirementAnalyzer.ts
+        │   └── RequirementCoverageVerifier.ts
         ├── types/
         │   └── analysis.ts
         └── validators/
             └── analysisValidator.ts
 ```
+
+### Key Directory Highlights
+
+- **client/src/pages/** — Main application pages, including analysis, results, brief editing, checklist, questions, and public client review.
+- **client/src/components/** — Reusable interface components and brief-related UI.
+- **client/src/exporters/** — DOCX, PDF, and Markdown export implementations.
+- **client/src/constants/** — Category-specific sample project requests.
+- **client/src/utils/** — Shared utilities, including outreach and clipboard functionality.
+- **server/src/services/** — Core analysis, adaptive intelligence, brief generation, checklist, question generation, quote verification, and Gemini integration.
+- **server/src/evaluation/** — Benchmark execution and evaluation metrics.
+- **server/src/__tests__/** and service-level test directories — API, collaboration, reliability, analysis, and evaluation tests.
+- **docs/** — Architecture, API documentation, benchmark reports, testing reports, screenshots, and demo assets.
 
 ---
 
