@@ -30,6 +30,42 @@ export function errorHandler(
     return;
   }
 
+  // Handle body-parser / express.json() errors (malformed JSON, payload too large) and custom statusCode errors
+  if (err instanceof SyntaxError && 'status' in err && (err as { status?: number }).status === 400) {
+    res.status(400).json({
+      error: { message: 'Malformed JSON in request body.', code: 'INVALID_JSON' },
+    });
+    return;
+  }
+
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'type' in err &&
+    (err as { type?: string }).type === 'entity.too.large'
+  ) {
+    res.status(413).json({
+      error: { message: 'Request payload exceeds the 64KB limit.', code: 'PAYLOAD_TOO_LARGE' },
+    });
+    return;
+  }
+
+  if (
+    typeof err === 'object' &&
+    err !== null &&
+    'statusCode' in err &&
+    typeof (err as { statusCode?: unknown }).statusCode === 'number'
+  ) {
+    const custom = err as { statusCode: number; code?: string; message?: string };
+    res.status(custom.statusCode).json({
+      error: {
+        message: custom.message || 'Request failed.',
+        code: custom.code || 'BAD_REQUEST',
+      },
+    });
+    return;
+  }
+
   if (err instanceof ZodError) {
     const firstIssue = err.issues[0];
     res.status(400).json({
@@ -51,7 +87,9 @@ export function errorHandler(
 
   if (
     err instanceof mongoose.Error &&
-    (err.name === 'MongoNetworkError' || err.name === 'MongooseServerSelectionError')
+    (err.name === 'MongoNetworkError' ||
+      err.name === 'MongooseServerSelectionError' ||
+      err.name === 'MongoNotConnectedError')
   ) {
     res.status(503).json({
       error: {

@@ -16,6 +16,27 @@ export function createApp() {
     })
   );
 
+  // Reject unsupported Content-Type on body-bearing API requests
+  app.use('/api', (req, _res, next) => {
+    if (
+      (req.method === 'POST' || req.method === 'PATCH' || req.method === 'PUT') &&
+      req.headers['content-length'] &&
+      req.headers['content-length'] !== '0'
+    ) {
+      const ct = req.headers['content-type'] || '';
+      if (!ct.toLowerCase().includes('application/json')) {
+        next(
+          Object.assign(new Error('Unsupported Content-Type. Use application/json.'), {
+            statusCode: 415,
+            code: 'UNSUPPORTED_MEDIA_TYPE',
+          })
+        );
+        return;
+      }
+    }
+    next();
+  });
+
   // Enforce reasonable JSON payload size limit
   app.use(express.json({ limit: '64kb' }));
 
@@ -25,6 +46,20 @@ export function createApp() {
       status: dbReady ? 'ok' : 'degraded',
       database: dbReady ? 'connected' : 'disconnected',
     });
+  });
+
+  // Fail fast with 503 if MongoDB is disconnected during API calls
+  app.use('/api/analyses', (_req, _res, next) => {
+    if (mongoose.connection.readyState !== 1) {
+      next(
+        Object.assign(
+          new Error('Database connection unavailable. Please ensure MongoDB is running.'),
+          { statusCode: 503, code: 'DB_UNAVAILABLE' }
+        )
+      );
+      return;
+    }
+    next();
   });
 
   app.use('/api/analyses', analysisRoutes);
