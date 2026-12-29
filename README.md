@@ -27,7 +27,6 @@
 6. [System Architecture](#6-system-architecture)
 7. [Project Directory Structure](#7-project-directory-structure)
 8. [Installation and Local Setup](#8-installation-and-local-setup)
-9. [Environment Variables](#9-environment-variables)
 10. [API Documentation](#10-api-documentation)
 11. [Data Models](#11-data-models)
 12. [Requirement Classification and Evidence Verification](#12-requirement-classification-and-evidence-verification)
@@ -439,28 +438,6 @@ Briefready/
 | `npm run typecheck` | `npm --prefix server run typecheck && npm --prefix client run typecheck` | Runs `tsc --noEmit` on server and client |
 | `npm --prefix server run eval` | `tsx src/evaluation/runCliBenchmark.ts` | Runs the 48-case deterministic benchmark (`docs/BENCHMARK_REPORT.md` & `.json`) |
 | `npm --prefix server run eval:ai` | `tsx src/evaluation/runCliBenchmark.ts --ai` | Runs the optional Gemini-assisted benchmark (requires `GEMINI_API_KEY`) |
-
----
-
-## 9. Environment Variables
-
-Source of truth: [`.env.example`](./.env.example).
-
-| Variable | Purpose | Required | Default |
-|---|---|---|---|
-| `PORT` | Express API listening port | No | `5000` |
-| `NODE_ENV` | Runtime environment (`development` / `production`) | No | `development` |
-| `MONGODB_URI` | MongoDB connection string | Yes (for persistence) | `mongodb://127.0.0.1:27017/briefready` |
-| `CLIENT_ORIGIN` | Allowed CORS origin(s), comma-separated | No | `http://localhost:5173,http://localhost:5174` |
-| `GEMINI_API_KEY` | Gemini API key for live AI extraction | No* | — |
-| `GEMINI_API_KEYS` | Comma-separated Gemini keys for rotation | No | — |
-| `GEMINI_MODEL` | Gemini model identifier | No | `gemini-2.5-flash` |
-| `GEMINI_TIMEOUT_MS` | AI request timeout in milliseconds | No | `30000` |
-| `RATE_LIMIT_WINDOW_MS` | Rate-limit window in milliseconds | No | `60000` |
-| `RATE_LIMIT_MAX_AI` | Max AI requests per window | No | `20` |
-| `VITE_API_BASE_URL` | Optional frontend API base URL override (`client/.env`) | No | `/api` (proxied by Vite to `:5000`) |
-
-> *Client collaboration (`/share/:token`), brief editing, checklist, exports, and deterministic verification/testing work even without `GEMINI_API_KEY`. Never commit `.env`, `server/.env`, or `client/.env`. All `.env` files are excluded in `.gitignore`.
 
 ---
 
