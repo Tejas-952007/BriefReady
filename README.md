@@ -66,7 +66,7 @@ Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/pu
 
 [![BriefReady Full Product Demo](./docs/demo/briefready-preview.gif)](./docs/demo/briefready-demo.mp4)
 
-> Click the preview above to watch the full **1440×860 HD MP4** ([`./docs/demo/briefready-demo.mp4`](./docs/demo/briefready-demo.mp4)) — 56s end-to-end walkthrough: Landing → Category-Specific Sample & Live Gemini Analysis → Quote Highlights & Gaps → 9-Section Brief (Copy, PDF Export & Approve) → Checklist (Track & Add Item) → Client Outreach (Share Link, Copy Message, Email) → Client Reply Auto-Sync & Live Client Review Portal.
+> Click the preview above to watch the full **1440×860 HD MP4** ([`./docs/demo/briefready-demo.mp4`](./docs/demo/briefready-demo.mp4)) — 57s end-to-end walkthrough: Landing → Voice-to-Text & Category-Specific Sample → Live Gemini Analysis & Quote Highlights → 9-Section Brief (Copy, PDF Export, Approve & Version History/Audit Trail) → Checklist → Client Outreach (Share Link, Copy, Email) → Client Reply Auto-Sync & Live Client Review Portal.
 
 ### Landing Page (`/`)
 ![BriefReady Landing Page](./docs/screenshots/landing.png)
