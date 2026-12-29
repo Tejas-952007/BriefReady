@@ -27,34 +27,34 @@
 6. [System Architecture](#6-system-architecture)
 7. [Project Directory Structure](#7-project-directory-structure)
 8. [Installation and Local Setup](#8-installation-and-local-setup)
-10. [API Documentation](#10-api-documentation)
-11. [Data Models](#11-data-models)
-12. [Requirement Classification and Evidence Verification](#12-requirement-classification-and-evidence-verification)
-13. [Privacy and Security](#13-privacy-and-security)
-14. [Responsible Design and Limitations](#14-responsible-design-and-limitations)
-15. [Roadmap](#15-roadmap)
-16. [Team and Contributions](#16-team-and-contributions)
-17. [Acknowledgements and Disclosures](#17-acknowledgements-and-disclosures)
-18. [License](#18-license)
+9. [API Documentation](#9-api-documentation)
+10. [Data Models](#10-data-models)
+11. [Requirement Classification and Evidence Verification](#11-requirement-classification-and-evidence-verification)
+12. [Privacy and Security](#12-privacy-and-security)
+13. [Responsible Design and Limitations](#13-responsible-design-and-limitations)
+14. [Roadmap](#14-roadmap)
+15. [Team and Contributions](#15-team-and-contributions)
+16. [Acknowledgements and Disclosures](#16-acknowledgements-and-disclosures)
+17. [License](#17-license)
 
 ---
 
 ## 1. Project Introduction
 
-**BriefReady** is a full-stack MERN (MongoDB, Express, React, Node.js) application built with TypeScript that transforms unstructured client messages into structured, evidence-backed project briefs, deliverables checklists, and prioritized client clarification questions.
+**BriefReady** is a full-stack MERN (MongoDB, Express, React, Node.js) application built with TypeScript that turns unstructured client messages into evidence-backed project briefs, deliverables checklists, prioritized clarification questions, and a passwordless client review workflow.
 
 ### The Problem
 
-Freelancers, small agencies, consultants, and student teams frequently receive project requests via informal emails or chat messages. These messages often contain vague adjectives (*"simple and modern"*), relative timelines (*"next week"*, *"ASAP"*), and omitted decisions (budget, content ownership, revision rounds, approval process). Guessing what the client meant leads to scope creep, rework, and disputes.
+Freelancers, small agencies, consultants, and student teams frequently receive project requests via informal emails or chat messages. These messages often contain vague adjectives (*"simple and modern"*), relative timelines (*"next week"*, *"ASAP"*), contradictory instructions, and omitted decisions (budget, content ownership, revision rounds, approval process). Guessing what the client meant leads to scope creep, rework, and disputes.
 
 ### How BriefReady Solves It
 
-BriefReady enforces a strict **Evidence Rule** (*"No quote, no confirmed"*):
+BriefReady pairs optional Gemini-assisted extraction with a strict deterministic **Evidence Rule** (*"No quote, no confirmed"*):
 
-- **Confirmed** requirements are only accepted when backed by a verifiable quotation from the client's original message.
-- **Unclear** statements are flagged with the exact phrase, ambiguity reason, and a suggested question.
-- **Missing** project decisions are surfaced from predefined `website` and `general` project checklists with `"Not mentioned in the original request."` — never fabricated.
-- From those verified requirements, BriefReady compiles an editable 7-section **Project Brief**, a **Deliverables Checklist**, and up to **7 prioritized Client Questions**.
+- **Confirmed** requirements are accepted only when backed by a verifiable quotation from the client's original message.
+- **Unclear** statements are flagged with the exact phrase, ambiguity or conflict reason, and a suggested question.
+- **Missing** project decisions are surfaced across **8 project categories** (`Website`, `E-commerce`, `Mobile App`, `Software`, `UI/UX`, `General`, `SaaS`, and `Branding`) with `"Not mentioned in the original request."` — never fabricated.
+- From those verified requirements, BriefReady compiles an editable **9-section Project Brief** (exportable as DOCX, PDF, and Markdown), a **Deliverables Checklist**, up to **7 prioritized Client Questions**, and a shareable `/share/:token` **Client Review** link whose accepted responses sync back with `[Client-provided]` attribution.
 
 ---
 
@@ -441,7 +441,7 @@ Briefready/
 
 ---
 
-## 10. API Documentation
+## 9. API Documentation
 
 Base URL: `/api`
 
@@ -499,7 +499,7 @@ Base URL: `/api`
 
 ---
 
-## 11. Data Models
+## 10. Data Models
 
 MongoDB collection: `analyses` ([`server/src/models/Analysis.ts`](./server/src/models/Analysis.ts)).
 
@@ -519,7 +519,7 @@ MongoDB collection: `analyses` ([`server/src/models/Analysis.ts`](./server/src/m
 
 ---
 
-## 12. Requirement Classification and Evidence Verification
+## 11. Requirement Classification and Evidence Verification
 
 BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`RequirementAnalyzer` + `QuoteVerifier`) rather than an external LLM API:
 
@@ -530,7 +530,7 @@ BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`R
 
 ---
 
-## 13. Privacy and Security
+## 12. Privacy and Security
 
 - **Zero External AI Transmission**: Client messages are processed locally by the Express backend and stored in your configured MongoDB instance — no third-party AI API keys or external LLM calls are made.
 - **Secrets Management**: `.env` files are excluded from Git via `.gitignore`; `.env.example` contains only non-sensitive defaults.
@@ -540,7 +540,7 @@ BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`R
 
 ---
 
-## 14. Responsible Design and Limitations
+## 13. Responsible Design and Limitations
 
 - **Human-in-the-Loop**: A matching quote proves where text came from, not that it was interpreted correctly; users retain final edit/delete/reclassify control over every requirement, brief section, checklist item, and question.
 - **Current Limitations**:
@@ -550,7 +550,7 @@ BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`R
 
 ---
 
-## 15. Roadmap
+## 14. Roadmap
 
 The following items are **planned** (not yet implemented):
 
@@ -562,7 +562,7 @@ The following items are **planned** (not yet implemented):
 
 ---
 
-## 16. Team and Contributions
+## 15. Team and Contributions
 
 | Member | Role | Contributions |
 |---|---|---|
@@ -573,7 +573,7 @@ The following items are **planned** (not yet implemented):
 
 ---
 
-## 17. Acknowledgements and Disclosures
+## 16. Acknowledgements and Disclosures
 
 - **Open-Source Libraries**: React, Vite, React Router, Zustand, Axios, Express, Mongoose, Zod, `docx`, `jspdf`, `jspdf-autotable`, Vitest, Supertest.
 - **Fonts**: Google Fonts (`Space Grotesk`, `Inter`, `IBM Plex Mono`).
@@ -581,6 +581,6 @@ The following items are **planned** (not yet implemented):
 
 ---
 
-## 18. License
+## 17. License
 
 This project is licensed under the **MIT License** — see the [`LICENSE`](./LICENSE) file for full details.
