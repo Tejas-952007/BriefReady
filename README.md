@@ -65,9 +65,9 @@ Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/pu
 
 ### Full Product Demo Video
 
-[![BriefReady Full Product Demo](./docs/demo/briefready-preview.gif)](https://github.com/kadz23dev/BriefReady/blob/main/docs/demo/briefready-demo.mp4)
+[![BriefReady Full Product Demo](./docs/demo/briefready-preview.gif)](https://drive.google.com/file/d/11-10HLF7sPRUyAlHKBIgTKhmduiFlTjn/view?usp=drivesdk)
 
-> Click the preview above to watch the full **1440×860 HD MP4** ([`./docs/demo/briefready-demo.mp4`](./docs/demo/briefready-demo.mp4)) — 54s walkthrough with dynamic zoom & live typing: Landing → Live Gemini Analysis → Conflicts & Quote Highlights → 9-Section Brief & Approved Toggle → Checklist → Client Questions & Brief Auto-Sync.
+> Click the preview above to watch the [full product demo video](https://drive.google.com/file/d/11-10HLF7sPRUyAlHKBIgTKhmduiFlTjn/view?usp=drivesdk).
 
 ### Landing Page (`/`)
 ![BriefReady Landing Page](./docs/screenshots/landing.png)
