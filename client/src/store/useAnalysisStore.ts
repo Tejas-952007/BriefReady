@@ -94,8 +94,10 @@ interface AnalysisState {
   analysis: Analysis | null;
   recentAnalyses: RecentAnalysisSummary[];
   isAnalyzing: boolean;
+  isLoadingAnalysis: boolean;
   isSaving: boolean;
   error: string | null;
+  loadError: string | null;
   toast: ToastState | null;
   highlightedQuote: string | null;
 
@@ -146,6 +148,11 @@ interface AnalysisState {
     updates: Partial<Pick<ClientQuestion, 'text' | 'priority' | 'reason' | 'answered' | 'answer'>>
   ) => Promise<void>;
   deleteQuestion: (questionId: string) => Promise<void>;
+  createShareLink: (expiresInDays?: number) => Promise<string | null>;
+  revokeShareLink: () => Promise<void>;
+  acceptClientResponse: (responseId: string) => Promise<void>;
+  rejectClientResponse: (responseId: string) => Promise<void>;
+  requestClarification: (responseId: string, note?: string) => Promise<void>;
 }
 
 export const useAnalysisStore = create<AnalysisState>((set, get) => ({
@@ -154,8 +161,10 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
   analysis: null,
   recentAnalyses: readRecentAnalyses(),
   isAnalyzing: false,
+  isLoadingAnalysis: false,
   isSaving: false,
   error: null,
+  loadError: null,
   toast: null,
   highlightedQuote: null,
 
@@ -227,7 +236,8 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
   loadAnalysis: async (id) => {
     const targetId = id || readStorage(STORAGE_LAST_ID_KEY, '');
     if (!targetId) return null;
-    set({ isSaving: true, error: null });
+    if (get().isLoadingAnalysis) return null;
+    set({ isLoadingAnalysis: true, loadError: null, error: null });
     try {
       const result = await analysisApi.getById(targetId);
       writeStorage(STORAGE_LAST_ID_KEY, result.id);
@@ -237,7 +247,8 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
         recentAnalyses,
         draftRequest: result.originalRequest,
         projectType: result.projectType,
-        isSaving: false,
+        isLoadingAnalysis: false,
+        loadError: null,
       });
       return result;
     } catch (err) {
@@ -246,14 +257,15 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
         writeRecentAnalyses(filtered);
         set({ recentAnalyses: filtered });
       }
-      set({ error: extractApiError(err), isSaving: false });
+      const msg = extractApiError(err);
+      set({ loadError: msg, error: msg, isLoadingAnalysis: false });
       return null;
     }
   },
 
   saveBrief: async (brief) => {
     const analysis = get().analysis;
-    if (!analysis) return;
+    if (!analysis || get().isSaving) return;
     set({ isSaving: true, error: null });
     try {
       const updated = await analysisApi.update(analysis.id, { brief });
@@ -385,6 +397,93 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
     try {
       const updated = await analysisApi.deleteQuestion(analysis.id, questionId);
       set({ analysis: updated, isSaving: false, toast: { message: 'Question deleted.', tone: 'success' } });
+    } catch (err) {
+      const msg = extractApiError(err);
+      set({ error: msg, isSaving: false, toast: { message: msg, tone: 'error' } });
+    }
+  },
+
+  createShareLink: async (expiresInDays = 14) => {
+    const analysis = get().analysis;
+    if (!analysis || get().isSaving) return null;
+    set({ isSaving: true, error: null });
+    try {
+      const updated = await analysisApi.createShareLink(analysis.id, expiresInDays);
+      set({
+        analysis: updated,
+        isSaving: false,
+        toast: { message: 'Client review link ready.', tone: 'success' },
+      });
+      return updated.shareToken ?? null;
+    } catch (err) {
+      const msg = extractApiError(err);
+      set({ error: msg, isSaving: false, toast: { message: msg, tone: 'error' } });
+      return null;
+    }
+  },
+
+  revokeShareLink: async () => {
+    const analysis = get().analysis;
+    if (!analysis || get().isSaving) return;
+    set({ isSaving: true, error: null });
+    try {
+      const updated = await analysisApi.revokeShareLink(analysis.id);
+      set({
+        analysis: updated,
+        isSaving: false,
+        toast: { message: 'Review link revoked.', tone: 'info' },
+      });
+    } catch (err) {
+      const msg = extractApiError(err);
+      set({ error: msg, isSaving: false, toast: { message: msg, tone: 'error' } });
+    }
+  },
+
+  acceptClientResponse: async (responseId) => {
+    const analysis = get().analysis;
+    if (!analysis || get().isSaving) return;
+    set({ isSaving: true, error: null });
+    try {
+      const updated = await analysisApi.acceptClientResponse(analysis.id, responseId);
+      set({
+        analysis: updated,
+        isSaving: false,
+        toast: { message: 'Client answer accepted and synced to brief.', tone: 'success' },
+      });
+    } catch (err) {
+      const msg = extractApiError(err);
+      set({ error: msg, isSaving: false, toast: { message: msg, tone: 'error' } });
+    }
+  },
+
+  rejectClientResponse: async (responseId) => {
+    const analysis = get().analysis;
+    if (!analysis || get().isSaving) return;
+    set({ isSaving: true, error: null });
+    try {
+      const updated = await analysisApi.rejectClientResponse(analysis.id, responseId);
+      set({
+        analysis: updated,
+        isSaving: false,
+        toast: { message: 'Client response declined.', tone: 'info' },
+      });
+    } catch (err) {
+      const msg = extractApiError(err);
+      set({ error: msg, isSaving: false, toast: { message: msg, tone: 'error' } });
+    }
+  },
+
+  requestClarification: async (responseId, note) => {
+    const analysis = get().analysis;
+    if (!analysis || get().isSaving) return;
+    set({ isSaving: true, error: null });
+    try {
+      const updated = await analysisApi.requestClarification(analysis.id, responseId, note);
+      set({
+        analysis: updated,
+        isSaving: false,
+        toast: { message: 'Clarification requested from client.', tone: 'info' },
+      });
     } catch (err) {
       const msg = extractApiError(err);
       set({ error: msg, isSaving: false, toast: { message: msg, tone: 'error' } });

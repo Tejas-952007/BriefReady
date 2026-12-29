@@ -1,13 +1,23 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { AnalysisEmptyState } from '../components/AnalysisEmptyState';
 import { WorkspaceLayout } from '../components/WorkspaceLayout';
 import { useAnalysisStore } from '../store/useAnalysisStore';
 import type { ClientQuestion, QuestionPriority } from '../types/analysis';
 import { copyToClipboard } from '../utils/clipboard';
 
 export const QuestionsPage: React.FC = () => {
-  const navigate = useNavigate();
-  const { analysis, isSaving, updateQuestion, deleteQuestion, showToast } = useAnalysisStore();
+  const {
+    analysis,
+    isSaving,
+    updateQuestion,
+    deleteQuestion,
+    createShareLink,
+    revokeShareLink,
+    acceptClientResponse,
+    rejectClientResponse,
+    requestClarification,
+    showToast,
+  } = useAnalysisStore();
 
   const [editing, setEditing] = useState<ClientQuestion | null>(null);
   const [editText, setEditText] = useState('');
@@ -29,21 +39,10 @@ export const QuestionsPage: React.FC = () => {
 
   if (!analysis) {
     return (
-      <WorkspaceLayout>
-        <div className="br-card" style={{ padding: 32, maxWidth: 640 }}>
-          <h1 style={{ margin: '0 0 12px', fontSize: 28 }}>No client questions yet</h1>
-          <p style={{ margin: '0 0 20px' }}>
-            Analyze a client message first to generate prioritized questions.
-          </p>
-          <button
-            type="button"
-            className="br-btn-primary"
-            onClick={() => navigate('/analyze')}
-          >
-            Go to New analysis →
-          </button>
-        </div>
-      </WorkspaceLayout>
+      <AnalysisEmptyState
+        title="No client questions yet"
+        description="Analyze a client message first to generate prioritized questions."
+      />
     );
   }
 
@@ -218,6 +217,26 @@ export const QuestionsPage: React.FC = () => {
     </section>
   );
 
+  const activeShareUrl =
+    analysis.shareToken && !analysis.shareRevoked
+      ? `${window.location.origin}/share/${analysis.shareToken}`
+      : null;
+
+  const handleCopyShareLink = async () => {
+    const token =
+      analysis.shareToken && !analysis.shareRevoked
+        ? analysis.shareToken
+        : await createShareLink();
+    if (!token) return;
+    const url = `${window.location.origin}/share/${token}`;
+    const res = await copyToClipboard(url);
+    if (res.ok) showToast('Client review link copied.', 'success');
+    else showToast(res.error || 'Copy failed.', 'error');
+  };
+
+  const clientResponses = analysis.clientResponses ?? [];
+  const pendingResponses = clientResponses.filter((r) => r.status === 'PENDING_REVIEW');
+
   return (
     <WorkspaceLayout>
       <div
@@ -231,6 +250,25 @@ export const QuestionsPage: React.FC = () => {
       >
         <h1 style={{ margin: 0 }}>Questions for your client</h1>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <button
+            type="button"
+            className="br-btn-secondary"
+            disabled={isSaving}
+            onClick={() => void handleCopyShareLink()}
+          >
+            {activeShareUrl ? 'Copy review link' : 'Share for review'}
+          </button>
+          {activeShareUrl && (
+            <button
+              type="button"
+              className="br-btn-secondary"
+              style={{ background: '#FF8B7B' }}
+              disabled={isSaving}
+              onClick={() => void revokeShareLink()}
+            >
+              Revoke link
+            </button>
+          )}
           <button
             type="button"
             className="br-btn-secondary"
@@ -261,6 +299,106 @@ export const QuestionsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {activeShareUrl && (
+        <section className="br-card" style={{ padding: '12px 16px', background: '#FFF4E0' }}>
+          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
+            <div>
+              <strong>Client review link active:</strong>{' '}
+              <a href={activeShareUrl} target="_blank" rel="noreferrer" className="br-meta" style={{ wordBreak: 'break-all' }}>
+                {activeShareUrl}
+              </a>
+            </div>
+            <span className="br-badge" style={{ background: '#5CE08A', border: '1px solid #111', padding: '2px 8px' }}>
+              {pendingResponses.length} pending review
+            </span>
+          </div>
+        </section>
+      )}
+
+      {clientResponses.length > 0 && (
+        <section className="br-card" aria-label="Client responses">
+          <h2 style={{ margin: 0, padding: '8px 16px', fontSize: 18, background: '#FFD23F' }}>
+            Client responses ({clientResponses.length})
+          </h2>
+          {clientResponses.map((resp) => (
+            <div
+              key={resp.id}
+              style={{
+                padding: '12px 16px',
+                borderTop: '2px solid #111',
+                display: 'flex',
+                justifyContent: 'space-between',
+                alignItems: 'flex-start',
+                gap: 12,
+                flexWrap: 'wrap',
+              }}
+            >
+              <div style={{ flex: 1, minWidth: 220 }}>
+                <div style={{ fontSize: 13, color: '#333' }}>
+                  <strong>{resp.responderName}</strong> answered: <em>{resp.questionText}</em>
+                </div>
+                <div style={{ marginTop: 4, fontWeight: 600 }}>“{resp.answer}”</div>
+                <div className="br-meta" style={{ fontSize: 12, marginTop: 4 }}>
+                  Status: {resp.status} · Submitted {new Date(resp.submittedAt).toLocaleString()}
+                </div>
+              </div>
+              {resp.status === 'PENDING_REVIEW' ? (
+                <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                  <button
+                    type="button"
+                    className="br-btn-secondary"
+                    style={{ background: '#5CE08A', minHeight: 38 }}
+                    disabled={isSaving}
+                    onClick={() => void acceptClientResponse(resp.id)}
+                  >
+                    Accept
+                  </button>
+                  <button
+                    type="button"
+                    className="br-btn-secondary"
+                    style={{ background: '#FFC53D', minHeight: 38 }}
+                    disabled={isSaving}
+                    onClick={() =>
+                      void requestClarification(
+                        resp.id,
+                        'Could you please provide more specific details?'
+                      )
+                    }
+                  >
+                    Request clarification
+                  </button>
+                  <button
+                    type="button"
+                    className="br-btn-secondary"
+                    style={{ background: '#FF8B7B', minHeight: 38 }}
+                    disabled={isSaving}
+                    onClick={() => void rejectClientResponse(resp.id)}
+                  >
+                    Decline
+                  </button>
+                </div>
+              ) : (
+                <span
+                  className="br-badge"
+                  style={{
+                    background:
+                      resp.status === 'ACCEPTED'
+                        ? '#5CE08A'
+                        : resp.status === 'CLARIFICATION_REQUESTED'
+                          ? '#FFC53D'
+                          : '#FF8B7B',
+                    border: '1px solid #111',
+                    padding: '2px 8px',
+                  }}
+                >
+                  {resp.status}
+                </span>
+              )}
+            </div>
+          ))}
+        </section>
+      )}
 
       {renderGroup('Critical', '#FF8B7B', critical)}
       {renderGroup('Important', '#FFC53D', important)}

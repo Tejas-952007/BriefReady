@@ -1,14 +1,27 @@
 import React, { useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
+import { AnalysisEmptyState } from '../components/AnalysisEmptyState';
 import { WorkspaceLayout } from '../components/WorkspaceLayout';
 import { useAnalysisStore } from '../store/useAnalysisStore';
 import type {
   ConfirmedRequirement,
   MissingRequirement,
+  ProjectType,
   RequirementCategory,
   RequirementStatus,
   UnclearRequirement,
 } from '../types/analysis';
+
+const PROJECT_TYPE_LABELS: Record<ProjectType, string> = {
+  website: 'Website',
+  ecommerce: 'E-commerce',
+  mobile: 'Mobile App',
+  saas: 'SaaS',
+  branding: 'Branding',
+  uiux: 'UI/UX Design',
+  software: 'Software Development',
+  general: 'General Project',
+};
 
 type EditableItem =
   | { kind: 'CONFIRMED'; item: ConfirmedRequirement }
@@ -114,27 +127,16 @@ export const ResultsPage: React.FC = () => {
 
   if (!analysis) {
     return (
-      <WorkspaceLayout>
-        <div className="br-card" style={{ padding: 32, maxWidth: 640 }}>
-          <h1 style={{ margin: '0 0 12px', fontSize: 28 }}>No analysis yet</h1>
-          <p style={{ margin: '0 0 20px' }}>
-            Paste a client message first to see confirmed, unclear, and missing requirements.
-          </p>
-          <button
-            type="button"
-            className="br-btn-primary"
-            onClick={() => navigate('/analyze')}
-          >
-            Go to New analysis →
-          </button>
-        </div>
-      </WorkspaceLayout>
+      <AnalysisEmptyState
+        title="No analysis yet"
+        description="Paste a client message first to see confirmed, unclear, and missing requirements."
+      />
     );
   }
 
-  const { confirmed, unclear, missing } = analysis.requirements;
-  const toResolveCount = unclear.length + missing.length;
-  const totalCount = confirmed.length + unclear.length + missing.length;
+  const { confirmed, unclear, missing, pendingDecisions = [], contradictions = [] } = analysis.requirements;
+  const toResolveCount = unclear.length + missing.length + pendingDecisions.length + contradictions.length;
+  const totalCount = confirmed.length + toResolveCount;
 
   const openEditModal = (item: EditableItem) => {
     setEditing(item);
@@ -207,12 +209,24 @@ export const ResultsPage: React.FC = () => {
   return (
     <WorkspaceLayout>
       <div style={{ display: 'flex', flexDirection: 'column', gap: 16, alignItems: 'flex-start' }}>
-        <h1 style={{ margin: 0 }}>
-          {toResolveCount} items to resolve before you start{' '}
-          <span className="br-meta">
-            ({totalCount} total requirements)
+        <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+          <h1 style={{ margin: 0 }}>
+            {toResolveCount} items to resolve before you start{' '}
+            <span className="br-meta">
+              ({totalCount} total requirements)
+            </span>
+          </h1>
+          <span
+            className="br-badge"
+            style={{
+              background: '#FFD23F',
+              border: '2px solid #111',
+              padding: '3px 10px',
+            }}
+          >
+            Category: {PROJECT_TYPE_LABELS[analysis.projectType] ?? analysis.projectType}
           </span>
-        </h1>
+        </div>
         <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
           <button
             type="button"
@@ -317,6 +331,41 @@ export const ResultsPage: React.FC = () => {
                   Statement B ({conflict.verificationStatusB ?? 'UNVERIFIED'}): “{conflict.quoteB}”
                 </div>
               </div>
+            </div>
+          ))}
+        </section>
+      )}
+
+      {pendingDecisions.length > 0 && (
+        <section className="br-card" style={{ overflow: 'hidden' }}>
+          <div
+            style={{
+              padding: 16,
+              fontSize: 15,
+              fontWeight: 700,
+              color: '#111',
+              background: '#FFE66D',
+              borderBottom: '2px solid #111',
+            }}
+          >
+            ◷ Pending client decisions ({pendingDecisions.length})
+          </div>
+          {pendingDecisions.map((pd) => (
+            <div
+              key={pd.id}
+              style={{
+                padding: '12px 16px',
+                borderTop: '2px solid #111',
+                display: 'flex',
+                flexDirection: 'column',
+                gap: 4,
+                cursor: pd.verified ? 'pointer' : 'default',
+              }}
+              onClick={() => pd.verified && focusQuote(pd.quote)}
+            >
+              <strong>{pd.title}</strong>
+              <span style={{ fontSize: 14, color: '#222' }}>{pd.question}</span>
+              <span style={{ fontSize: 13, color: '#111' }}>“{pd.quote}”</span>
             </div>
           ))}
         </section>

@@ -4,7 +4,10 @@ import {
   createAnalysisSchema,
   createChecklistItemSchema,
   createQuestionSchema,
+  createShareLinkSchema,
   PROJECT_TYPES,
+  requestClarificationSchema,
+  submitClientResponseSchema,
   updateAnalysisSchema,
   updateChecklistItemSchema,
   updateQuestionSchema,
@@ -159,6 +162,86 @@ export class AnalysisController {
       const doc = await AnalysisService.deleteQuestion(
         paramStr(req.params.id),
         paramStr(req.params.questionId)
+      );
+      res.json(doc);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async createShareLink(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const parsed = createShareLinkSchema.parse(req.body ?? {});
+      const doc = await AnalysisService.createShareLink(paramStr(req.params.id), parsed);
+      res.json(doc);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async revokeShareLink(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const doc = await AnalysisService.revokeShareLink(paramStr(req.params.id));
+      res.json(doc);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async getPublicReview(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const data = await AnalysisService.getPublicReviewByToken(paramStr(req.params.token));
+      res.json(data);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async submitPublicResponse(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const parsed = submitClientResponseSchema.parse(req.body);
+      const data = await AnalysisService.submitClientResponses(
+        paramStr(req.params.token),
+        parsed.responderName,
+        parsed.answers
+      );
+      res.status(201).json(data);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async acceptClientResponse(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const doc = await AnalysisService.acceptClientResponse(
+        paramStr(req.params.id),
+        paramStr(req.params.responseId)
+      );
+      res.json(doc);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async rejectClientResponse(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const doc = await AnalysisService.rejectClientResponse(
+        paramStr(req.params.id),
+        paramStr(req.params.responseId)
+      );
+      res.json(doc);
+    } catch (err) {
+      next(err);
+    }
+  }
+
+  static async requestClarification(req: Request, res: Response, next: NextFunction): Promise<void> {
+    try {
+      const parsed = requestClarificationSchema.parse(req.body ?? {});
+      const doc = await AnalysisService.requestClarification(
+        paramStr(req.params.id),
+        paramStr(req.params.responseId),
+        parsed.note
       );
       res.json(doc);
     } catch (err) {

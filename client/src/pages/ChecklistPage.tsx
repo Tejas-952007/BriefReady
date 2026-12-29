@@ -1,12 +1,11 @@
 import React, { useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { AnalysisEmptyState } from '../components/AnalysisEmptyState';
 import { WorkspaceLayout } from '../components/WorkspaceLayout';
 import { useAnalysisStore } from '../store/useAnalysisStore';
 import type { ChecklistItem } from '../types/analysis';
 import { copyToClipboard } from '../utils/clipboard';
 
 export const ChecklistPage: React.FC = () => {
-  const navigate = useNavigate();
   const {
     analysis,
     isSaving,
@@ -48,21 +47,10 @@ export const ChecklistPage: React.FC = () => {
 
   if (!analysis) {
     return (
-      <WorkspaceLayout>
-        <div className="br-card" style={{ padding: 32, maxWidth: 640 }}>
-          <h1 style={{ margin: '0 0 12px', fontSize: 28 }}>No deliverables checklist yet</h1>
-          <p style={{ margin: '0 0 20px' }}>
-            Analyze a client message first to generate your deliverables checklist.
-          </p>
-          <button
-            type="button"
-            className="br-btn-primary"
-            onClick={() => navigate('/analyze')}
-          >
-            Go to New analysis →
-          </button>
-        </div>
-      </WorkspaceLayout>
+      <AnalysisEmptyState
+        title="No deliverables checklist yet"
+        description="Analyze a client message first to generate your deliverables checklist."
+      />
     );
   }
 

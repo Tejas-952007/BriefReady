@@ -3,12 +3,15 @@ import mongoose from 'mongoose';
 import { AppError } from '../middleware/errorHandler.js';
 import { AnalysisDoc, AnalysisModel } from '../models/Analysis.js';
 import {
+  ChangeHistoryEntry,
   ChecklistItem,
   ClientQuestion,
+  ClientResponseItem,
   ConfirmedRequirement,
   MissingRequirement,
   ProjectBrief,
   ProjectType,
+  PublicReviewDTO,
   RequirementStatus,
   UnclearRequirement,
 } from '../types/analysis.js';
@@ -634,6 +637,269 @@ export class AnalysisService {
       throw new AppError('Question not found.', 404, 'QUESTION_NOT_FOUND');
     }
     doc.markModified('questions');
+    await doc.save();
+    return doc;
+  }
+
+  private static toPublicReview(doc: AnalysisDoc): PublicReviewDTO {
+    return {
+      projectType: doc.projectType,
+      brief: doc.brief,
+      questions: doc.questions.map((q) => ({
+        id: q.id,
+        text: q.text,
+        priority: q.priority,
+        reason: q.reason,
+        answered: q.answered,
+        answer: q.answer,
+      })),
+      pendingDecisions: (doc.requirements.pendingDecisions ?? []).map((pd) => ({
+        id: pd.id,
+        title: pd.title,
+        question: pd.question,
+      })),
+      clientResponses: doc.clientResponses ?? [],
+      shareExpiresAt: doc.shareExpiresAt?.toISOString(),
+    };
+  }
+
+  private static async getActiveSharedDoc(token: string): Promise<AnalysisDoc> {
+    const cleanToken = token.trim();
+    if (!cleanToken) {
+      throw new AppError('Review link is invalid.', 404, 'SHARE_NOT_FOUND');
+    }
+    const doc = await AnalysisModel.findOne({ shareToken: cleanToken });
+    if (!doc) {
+      throw new AppError('Review link not found or invalid.', 404, 'SHARE_NOT_FOUND');
+    }
+    if (doc.shareRevoked) {
+      throw new AppError('This review link has been revoked by the project owner.', 410, 'SHARE_REVOKED');
+    }
+    if (doc.shareExpiresAt && doc.shareExpiresAt.getTime() < Date.now()) {
+      throw new AppError('This review link has expired.', 410, 'SHARE_EXPIRED');
+    }
+    return doc;
+  }
+
+  static async createShareLink(
+    id: string,
+    options: { expiresInDays?: number; regenerate?: boolean } = {}
+  ): Promise<AnalysisDoc> {
+    const doc = await this.getAnalysisById(id);
+    const isExpired = doc.shareExpiresAt ? doc.shareExpiresAt.getTime() < Date.now() : false;
+
+    if (!doc.shareToken || doc.shareRevoked || isExpired || options.regenerate) {
+      doc.shareToken = crypto.randomBytes(24).toString('base64url');
+      doc.shareRevoked = false;
+    }
+
+    const days = options.expiresInDays ?? 14;
+    doc.shareExpiresAt = new Date(Date.now() + days * 24 * 60 * 60 * 1000);
+    doc.changeHistory = doc.changeHistory ?? [];
+    doc.changeHistory.push({
+      id: makeId('hist'),
+      action: 'SHARE_CREATED',
+      summary: 'Client review link created.',
+      actor: 'Owner',
+      timestamp: new Date().toISOString(),
+    });
+    doc.markModified('changeHistory');
+    await doc.save();
+    return doc;
+  }
+
+  static async revokeShareLink(id: string): Promise<AnalysisDoc> {
+    const doc = await this.getAnalysisById(id);
+    doc.shareRevoked = true;
+    doc.changeHistory = doc.changeHistory ?? [];
+    doc.changeHistory.push({
+      id: makeId('hist'),
+      action: 'SHARE_REVOKED',
+      summary: 'Client review link revoked.',
+      actor: 'Owner',
+      timestamp: new Date().toISOString(),
+    });
+    doc.markModified('changeHistory');
+    await doc.save();
+    return doc;
+  }
+
+  static async getPublicReviewByToken(token: string): Promise<PublicReviewDTO> {
+    const doc = await this.getActiveSharedDoc(token);
+    return this.toPublicReview(doc);
+  }
+
+  static async submitClientResponses(
+    token: string,
+    responderName: string,
+    answers: Array<{ questionId: string; answer: string }>
+  ): Promise<PublicReviewDTO> {
+    const doc = await this.getActiveSharedDoc(token);
+    const questionMap = new Map(doc.questions.map((q) => [q.id, q]));
+    doc.clientResponses = doc.clientResponses ?? [];
+    const now = new Date().toISOString();
+
+    let recorded = 0;
+    for (const entry of answers) {
+      const q = questionMap.get(entry.questionId);
+      if (!q) continue;
+      const cleanAnswer = entry.answer.trim();
+      if (!cleanAnswer) continue;
+
+      const existingOpen = doc.clientResponses.find(
+        (r) =>
+          r.questionId === q.id &&
+          (r.status === 'PENDING_REVIEW' || r.status === 'CLARIFICATION_REQUESTED')
+      );
+      if (existingOpen) {
+        existingOpen.answer = cleanAnswer;
+        existingOpen.responderName = responderName;
+        existingOpen.status = 'PENDING_REVIEW';
+        existingOpen.clarificationNote = undefined;
+        existingOpen.submittedAt = now;
+      } else {
+        const item: ClientResponseItem = {
+          id: makeId('resp'),
+          questionId: q.id,
+          questionText: q.text,
+          answer: cleanAnswer,
+          responderName,
+          status: 'PENDING_REVIEW',
+          submittedAt: now,
+        };
+        doc.clientResponses.push(item);
+      }
+      recorded++;
+    }
+
+    if (recorded === 0) {
+      throw new AppError('No matching open questions found for submitted answers.', 400, 'INVALID_SUBMISSION');
+    }
+
+    doc.markModified('clientResponses');
+    await doc.save();
+    return this.toPublicReview(doc);
+  }
+
+  static async acceptClientResponse(id: string, responseId: string): Promise<AnalysisDoc> {
+    const doc = await this.getAnalysisById(id);
+    const resp = (doc.clientResponses ?? []).find((r) => r.id === responseId);
+    if (!resp) {
+      throw new AppError('Client response not found.', 404, 'RESPONSE_NOT_FOUND');
+    }
+
+    // Idempotent: repeated acceptance must not duplicate brief edits or history entries
+    if (resp.status === 'ACCEPTED') {
+      return doc;
+    }
+
+    const now = new Date().toISOString();
+    resp.status = 'ACCEPTED';
+    resp.reviewedAt = now;
+
+    const q = doc.questions.find((item) => item.id === resp.questionId);
+    if (q) {
+      q.answer = resp.answer;
+      q.answered = true;
+      this.syncAnswerToBrief(doc, q, `${resp.answer} [Client-provided]`);
+
+      // Sync matching checklist item so deliverables reflect the accepted answer
+      const key = q.decisionKey ?? inferDecisionKey('', q.text, q.reason);
+      const matchingChk = doc.checklist.find(
+        (chk) =>
+          (q.relatedRequirementId && chk.sourceRequirementId === q.relatedRequirementId) ||
+          (key === 'budget' && /\bbudget\b/i.test(chk.title)) ||
+          (key === 'deadline' && /\b(deadline|date|launch)\b/i.test(chk.title)) ||
+          (key === 'paymentMethod' && /\b(payment|gateway|ordering)\b/i.test(chk.title)) ||
+          (key === 'domainHosting' && /\b(domain|hosting)\b/i.test(chk.title)) ||
+          (key === 'contentResponsibility' && /\b(content|copy|page text)\b/i.test(chk.title))
+      );
+      if (matchingChk) {
+        matchingChk.status = 'CONFIRMED';
+        matchingChk.description = `${resp.answer} [Client-provided]`;
+        matchingChk.updatedAt = now;
+      }
+    }
+
+    doc.changeHistory = doc.changeHistory ?? [];
+    const histEntry: ChangeHistoryEntry = {
+      id: makeId('hist'),
+      action: 'CLIENT_ANSWER_ACCEPTED',
+      summary: `Accepted client answer for "${resp.questionText}"`,
+      clientQuote: resp.answer,
+      actor: resp.responderName || 'Client',
+      timestamp: now,
+    };
+    doc.changeHistory.push(histEntry);
+
+    doc.markModified('clientResponses');
+    doc.markModified('questions');
+    doc.markModified('brief');
+    doc.markModified('checklist');
+    doc.markModified('changeHistory');
+    await doc.save();
+    return doc;
+  }
+
+  static async requestClarification(
+    id: string,
+    responseId: string,
+    note: string
+  ): Promise<AnalysisDoc> {
+    const doc = await this.getAnalysisById(id);
+    const resp = (doc.clientResponses ?? []).find((r) => r.id === responseId);
+    if (!resp) {
+      throw new AppError('Client response not found.', 404, 'RESPONSE_NOT_FOUND');
+    }
+
+    const now = new Date().toISOString();
+    resp.status = 'CLARIFICATION_REQUESTED';
+    resp.clarificationNote = note;
+    resp.reviewedAt = now;
+
+    doc.changeHistory = doc.changeHistory ?? [];
+    doc.changeHistory.push({
+      id: makeId('hist'),
+      action: 'CLIENT_CLARIFICATION_REQUESTED',
+      summary: `Requested clarification for "${resp.questionText}": ${note}`,
+      clientQuote: resp.answer,
+      actor: 'Owner',
+      timestamp: now,
+    });
+
+    doc.markModified('clientResponses');
+    doc.markModified('changeHistory');
+    await doc.save();
+    return doc;
+  }
+
+  static async rejectClientResponse(id: string, responseId: string): Promise<AnalysisDoc> {
+    const doc = await this.getAnalysisById(id);
+    const resp = (doc.clientResponses ?? []).find((r) => r.id === responseId);
+    if (!resp) {
+      throw new AppError('Client response not found.', 404, 'RESPONSE_NOT_FOUND');
+    }
+
+    if (resp.status === 'REJECTED') {
+      return doc;
+    }
+
+    const now = new Date().toISOString();
+    resp.status = 'REJECTED';
+    resp.reviewedAt = now;
+
+    doc.changeHistory = doc.changeHistory ?? [];
+    doc.changeHistory.push({
+      id: makeId('hist'),
+      action: 'CLIENT_ANSWER_REJECTED',
+      summary: `Declined client answer for "${resp.questionText}"`,
+      clientQuote: resp.answer,
+      actor: resp.responderName || 'Client',
+      timestamp: now,
+    });
+
+    doc.markModified('clientResponses');
+    doc.markModified('changeHistory');
     await doc.save();
     return doc;
   }

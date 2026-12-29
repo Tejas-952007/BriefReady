@@ -1,5 +1,6 @@
 import React, { useEffect, useMemo, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link } from 'react-router-dom';
+import { AnalysisEmptyState } from '../components/AnalysisEmptyState';
 import { BriefDocument } from '../components/brief/BriefDocument';
 import { DownloadDropdown } from '../components/brief/DownloadDropdown';
 import { WorkspaceLayout } from '../components/WorkspaceLayout';
@@ -10,8 +11,7 @@ import { buildStructuredBrief } from '../utils/briefDocumentBuilder';
 import { copyToClipboard } from '../utils/clipboard';
 
 export const BriefPage: React.FC = () => {
-  const navigate = useNavigate();
-  const { analysis, isSaving, saveBrief, resetBrief, showToast } = useAnalysisStore();
+  const { analysis, isSaving, saveBrief, resetBrief, createShareLink, showToast } = useAnalysisStore();
 
   const [title, setTitle] = useState('');
   const [clientName, setClientName] = useState('To be confirmed');
@@ -48,21 +48,10 @@ export const BriefPage: React.FC = () => {
 
   if (!analysis || !structuredDoc) {
     return (
-      <WorkspaceLayout>
-        <div className="br-card" style={{ padding: 32, maxWidth: 640 }}>
-          <h1 style={{ margin: '0 0 12px', fontSize: 28 }}>No project brief yet</h1>
-          <p style={{ margin: '0 0 20px' }}>
-            Analyze a client message first to compile a structured project brief.
-          </p>
-          <button
-            type="button"
-            className="br-btn-primary"
-            onClick={() => navigate('/analyze')}
-          >
-            Go to New analysis →
-          </button>
-        </div>
-      </WorkspaceLayout>
+      <AnalysisEmptyState
+        title="No project brief yet"
+        description="Analyze a client message first to compile a structured project brief."
+      />
     );
   }
 
@@ -141,6 +130,20 @@ export const BriefPage: React.FC = () => {
     setActiveSectionId(newSec.id);
   };
 
+  const handleCopyShareLink = async () => {
+    const token =
+      analysis.shareToken && !analysis.shareRevoked
+        ? analysis.shareToken
+        : await createShareLink();
+    if (!token) return;
+    const url = `${window.location.origin}/share/${token}`;
+    const res = await copyToClipboard(url);
+    if (res.ok) showToast('Client review link copied.', 'success');
+    else showToast(res.error || 'Copy failed.', 'error');
+  };
+
+  const changeHistory = analysis.changeHistory ?? [];
+
   return (
     <WorkspaceLayout>
       <div className="brief-page-grid">
@@ -189,6 +192,15 @@ export const BriefPage: React.FC = () => {
         {/* RIGHT COLUMN: Action Bar + Project Requirements Report */}
         <div className="brief-right-col">
           <div className="brief-action-bar">
+            <button
+              type="button"
+              className="br-btn-secondary"
+              onClick={() => void handleCopyShareLink()}
+              disabled={isSaving}
+            >
+              {analysis.shareToken && !analysis.shareRevoked ? 'Copy review link' : 'Share for review'}
+            </button>
+
             <button
               type="button"
               className="br-btn-secondary"
@@ -252,6 +264,35 @@ export const BriefPage: React.FC = () => {
             onRemoveSection={(id) => void handleRemoveSection(id)}
             onAddSection={handleAddSection}
           />
+
+          {changeHistory.length > 0 && (
+            <section className="br-card" style={{ padding: '16px 20px' }} aria-label="Change history">
+              <h2 style={{ margin: '0 0 10px', fontSize: 17 }}>Change history</h2>
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+                {[...changeHistory].reverse().map((entry) => (
+                  <div key={entry.id} style={{ borderTop: '1px solid #111', paddingTop: 8, fontSize: 14 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+                      <strong>{entry.summary}</strong>
+                      <span className="br-meta" style={{ fontSize: 12 }}>
+                        {entry.actor} · {new Date(entry.timestamp).toLocaleString()}
+                      </span>
+                    </div>
+                    {entry.clientQuote && (
+                      <div style={{ marginTop: 4 }}>
+                        Client quote: “{entry.clientQuote}”{' '}
+                        <span
+                          className="br-badge"
+                          style={{ background: '#5CE08A', border: '1px solid #111', padding: '1px 6px' }}
+                        >
+                          Client-provided
+                        </span>
+                      </div>
+                    )}
+                  </div>
+                ))}
+              </div>
+            </section>
+          )}
         </div>
       </div>
 

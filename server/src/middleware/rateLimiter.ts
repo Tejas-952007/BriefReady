@@ -18,3 +18,17 @@ export const aiRateLimiter = rateLimit({
     },
   },
 });
+
+export const publicShareRateLimiter = rateLimit({
+  windowMs: env.RATE_LIMIT_WINDOW_MS,
+  max: 60,
+  standardHeaders: true,
+  legacyHeaders: false,
+  skip: () => env.NODE_ENV === 'test',
+  message: {
+    error: {
+      message: 'Too many review link requests. Please wait a moment and try again.',
+      code: 'RATE_LIMITED',
+    },
+  },
+});

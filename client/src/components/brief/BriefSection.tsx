@@ -3,16 +3,33 @@ import type { StructuredBriefSection } from '../../utils/briefDocumentBuilder';
 import { BriefEditor } from './BriefEditor';
 
 export function highlightToBeConfirmed(text: string): React.ReactNode {
-  const parts = text.split(/(To be confirmed\.?)/gi);
-  return parts.map((part, idx) =>
-    /^to be confirmed\.?$/i.test(part) ? (
-      <em key={idx} className="brief-tbc">
-        {part}
-      </em>
-    ) : (
-      <React.Fragment key={idx}>{part}</React.Fragment>
-    )
-  );
+  const parts = text.split(/(To be confirmed\.?|\[Client-provided\])/gi);
+  return parts.map((part, idx) => {
+    if (/^to be confirmed\.?$/i.test(part)) {
+      return (
+        <em key={idx} className="brief-tbc">
+          {part}
+        </em>
+      );
+    }
+    if (/^\[client-provided\]$/i.test(part)) {
+      return (
+        <span
+          key={idx}
+          className="br-badge"
+          style={{
+            background: '#5CE08A',
+            border: '1px solid #111',
+            padding: '1px 6px',
+            marginLeft: 4,
+          }}
+        >
+          Client-provided
+        </span>
+      );
+    }
+    return <React.Fragment key={idx}>{part}</React.Fragment>;
+  });
 }
 
 interface BriefSectionProps {

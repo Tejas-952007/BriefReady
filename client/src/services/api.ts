@@ -5,6 +5,7 @@ import type {
   ClientQuestion,
   ProjectBrief,
   ProjectType,
+  PublicReviewData,
   RequirementCategory,
   RequirementStatus,
 } from '../types/analysis';
@@ -160,6 +161,55 @@ export const analysisApi = {
 
   async deleteQuestion(id: string, questionId: string): Promise<Analysis> {
     const { data } = await api.delete<Analysis>(`/analyses/${id}/questions/${questionId}`);
+    return data;
+  },
+
+  async createShareLink(id: string, expiresInDays = 14): Promise<Analysis> {
+    const { data } = await api.post<Analysis>(`/analyses/${id}/share`, { expiresInDays });
+    return data;
+  },
+
+  async revokeShareLink(id: string): Promise<Analysis> {
+    const { data } = await api.delete<Analysis>(`/analyses/${id}/share`);
+    return data;
+  },
+
+  async getPublicReview(token: string): Promise<PublicReviewData> {
+    const { data } = await api.get<PublicReviewData>(`/analyses/share/${encodeURIComponent(token)}`);
+    return data;
+  },
+
+  async submitPublicResponse(
+    token: string,
+    responderName: string,
+    answers: Array<{ questionId: string; answer: string }>
+  ): Promise<PublicReviewData> {
+    const { data } = await api.post<PublicReviewData>(
+      `/analyses/share/${encodeURIComponent(token)}/respond`,
+      { responderName, answers }
+    );
+    return data;
+  },
+
+  async acceptClientResponse(id: string, responseId: string): Promise<Analysis> {
+    const { data } = await api.post<Analysis>(
+      `/analyses/${id}/responses/${encodeURIComponent(responseId)}/accept`
+    );
+    return data;
+  },
+
+  async rejectClientResponse(id: string, responseId: string): Promise<Analysis> {
+    const { data } = await api.post<Analysis>(
+      `/analyses/${id}/responses/${encodeURIComponent(responseId)}/reject`
+    );
+    return data;
+  },
+
+  async requestClarification(id: string, responseId: string, note?: string): Promise<Analysis> {
+    const { data } = await api.post<Analysis>(
+      `/analyses/${id}/responses/${encodeURIComponent(responseId)}/clarify`,
+      { note }
+    );
     return data;
   },
 };
