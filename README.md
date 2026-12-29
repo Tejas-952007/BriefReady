@@ -98,38 +98,88 @@ Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/pu
 
 1. **Project Request Input** (`/analyze` & `/`)
    - Multiline request editor with live character counter (`0 / 6,000`), `Clear` button, `Ctrl+Enter` / `Cmd+Enter` submit shortcut, and `sessionStorage` draft preservation across navigation.
-   - `Website` and `General Project` type selector.
-   - One-click **Bakery Sample** insertion (does not auto-analyze, allowing editing before submission).
-2. **Deterministic Requirement Analysis** (`RequirementAnalyzer`)
-   - Single-pass $O(N)$ scanning separating requirements into **Confirmed**, **Unclear**, and **Missing**.
+   - Eight project categories: `Website`, `E-commerce`, `Mobile App`, `Software`, `UI/UX`, `General`, `SaaS`, and `Branding`.
+   - Category-specific sample request insertion (does not auto-analyze, allowing editing before submission).
+
+2. **Adaptive Project Intelligence** (`RequirementAnalyzer` + `MissingDetector`)
+   - Domain-specific requirement analysis and templates for all supported project categories.
+   - Dedicated SaaS requirement detection, including authentication, user roles, subscriptions, billing, multi-tenancy, security, integrations, usage limits, and data retention.
+   - Dedicated Branding requirement detection, including target audience, logo deliverables, color palette, typography, brand guidelines, usage rights, and final source files.
+   - Category-aware missing requirement detection and contradiction identification.
+   - Category-specific sample requests to help users understand the expected input format.
+
+3. **Requirement Analysis** (`RequirementAnalyzer`)
+   - Separates project requirements into **Confirmed**, **Unclear**, and **Missing**.
    - Detects vague quality terms, relative deadlines, unspecified quantities, ambiguous functionality, conflicting instructions, and unclear responsibilities.
-3. **Evidence Verification & Source Highlighting** (`QuoteVerifier` + `/results`)
+   - Combines Gemini-assisted extraction (when configured) with deterministic validation and requirement checks.
+
+4. **Evidence Verification & Source Highlighting** (`QuoteVerifier` + `/results`)
    - Exact, case-normalized, whitespace-normalized, and punctuation-normalized quote verification.
    - Unverifiable manually added quotes are flagged `verified: false` (`Needs review`).
    - Clicking a Confirmed or Unclear requirement highlights and scrolls to its exact quote in the original message.
    - Full editing, deletion, and status reclassification (`CONFIRMED` / `UNCLEAR` / `MISSING`) while preserving requirement IDs.
-4. **Project Brief Generator** (`BriefCompiler` + `/brief`)
-   - 7-section report: *Project Overview*, *Confirmed Deliverables*, *Functional Requirements*, *Constraints and Deadlines*, *Responsibilities*, *Pending Decisions*, and *Definition of Done*.
+
+5. **Project Brief Generator** (`BriefCompiler` + `/brief`)
+   - Structured project brief generated from analyzed requirements and pending decisions.
    - Unresolved fields explicitly display `"To be confirmed"`.
    - Inline section editing, adding/removing sections, `Save` to MongoDB, `Reset` (with confirmation), and `Copy brief`.
-5. **Deliverables Checklist** (`ChecklistService` + `/checklist`)
+   - Accepted client responses can be incorporated into the brief with `[Client-provided]` attribution and change history.
+
+6. **Deliverables Checklist** (`ChecklistService` + `/checklist`)
    - Automatically generated from Confirmed deliverables and key Pending decisions.
    - Add, edit, delete (without deleting the source requirement), toggle completion, filter (`All` / `Confirmed` / `Pending`), live progress bar, and `Copy checklist`.
-6. **Client Question Generator** (`QuestionGenerator` + `/questions`)
+   - Accepted client responses can update related checklist items.
+
+7. **Client Question Generator** (`QuestionGenerator` + `/questions`)
    - Up to 7 deduplicated, actionable questions grouped into `Critical`, `Important`, and `Optional`.
    - Copy individual questions, `Copy all`, edit text/reason, change priority, or delete.
-7. **Multi-Format Document Export** (`DownloadDropdown`)
-   - **DOCX** (`.docx` with headings, tables, metadata, yellow `To be confirmed` highlights, and embedded logo).
-   - **PDF** (`.pdf` with print-ready tables, yellow highlights, embedded logo, and `Page X of Y` numbering).
-   - **Markdown** (`.md` preserving headings, tables, lists, and unresolved labels).
-   - Dynamic filenames formatted as `BriefReady_<Project_Title>.<ext>`.
-8. **Responsive Desktop & Mobile Experience**
-   - Neo-brutalist design (`#FFF4E0` cream, `#2F3CFF` electric blue, `#FFD23F` yellow, `#111111` ink) with `Space Grotesk`, `Inter`, and `IBM Plex Mono` typography.
-   - Desktop left sidebar (`>= 768px`) and mobile 5-tab bar (`New`, `Results`, `Brief`, `Tasks`, `Ask` on `< 768px`).
+
+8. **Client Collaboration & Review Workflow** (`/questions` + `/share/:token`)
+   - Generate a public, shareable review link for clients without requiring an account or login.
+   - Clients can review the shared brief and submit responses to pending questions.
+   - Project owners can accept, reject, or request clarification on client responses.
+   - Accepted responses synchronize with relevant questions, brief content, and checklist items.
+   - Client-provided changes are attributed and recorded in change history.
+   - Share links support expiry and revocation.
+   - Repeated submissions and duplicate actions are handled to prevent unintended duplicate updates.
+
+9. **Email & WhatsApp Outreach**
+   - Prepare client outreach messages containing the public review link.
+   - Email sharing opens a pre-filled email draft through the user's configured mail application.
+   - WhatsApp sharing prepares a message and opens WhatsApp with the encoded message.
+   - Copy message and review-link fallbacks are available when browser or clipboard restrictions prevent automatic handoff.
+   - Messages are never sent automatically; the user reviews and sends them manually.
+
+10. **Analysis Quality Benchmarking**
+    - Curated 48-case evaluation dataset covering eight project categories.
+    - Measures extraction precision, recall and F1, quote accuracy, contradiction detection, pending-decision detection, missing coverage, and false missing rate.
+    - Deterministic and optional AI-assisted evaluation modes.
+    - Generates benchmark reports in Markdown and JSON.
+    - Run the deterministic benchmark with `npm --prefix server run eval`.
+    - Benchmark results describe performance on the curated evaluation dataset and should not be interpreted as a guarantee of real-world accuracy.
+
+11. **Multi-Format Document Export** (`DownloadDropdown`)
+    - **DOCX** (`.docx` with headings, tables, metadata, yellow `To be confirmed` highlights, and embedded logo).
+    - **PDF** (`.pdf` with print-ready tables, yellow highlights, embedded logo, and `Page X of Y` numbering).
+    - **Markdown** (`.md` preserving headings, tables, lists, and unresolved labels).
+    - Dynamic filenames formatted as `BriefReady_<Project_Title>.<ext>`.
+
+12. **Reliability & Error Handling**
+    - Input validation and structured API error responses.
+    - Handles malformed JSON, oversized request bodies, unsupported content types, and unavailable database connections.
+    - Loading, error, empty, and retry states across relevant workflows.
+    - Duplicate-action protection for operations such as saving, sharing, revoking, and reviewing client responses.
+    - Refresh-safe result handling and improved handling of failed requests.
+
+13. **Responsive Desktop & Mobile Experience**
+    - Neo-brutalist design (`#FFF4E0` cream, `#2F3CFF` electric blue, `#FFD23F` yellow, `#111111` ink) with `Space Grotesk`, `Inter`, and `IBM Plex Mono` typography.
+    - Desktop left sidebar (`>= 768px`) and mobile 5-tab bar (`New`, `Results`, `Brief`, `Tasks`, `Ask` on `< 768px`).
 
 ### Planned Features
 
-- Optional LLM-assisted semantic extraction alongside deterministic quote verification (see [Roadmap](#17-roadmap)).
+- Expand the benchmark dataset with broader real-world project requests and additional edge cases.
+- Improve semantic extraction and analysis quality using further evaluation and feedback.
+- Expand client review capabilities with richer feedback workflows, improved response tracking, and more detailed change history.
 
 ---
 
