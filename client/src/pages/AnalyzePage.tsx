@@ -1,6 +1,7 @@
 import React from 'react';
 import { useNavigate } from 'react-router-dom';
 import { WorkspaceLayout } from '../components/WorkspaceLayout';
+import { getCategorySample } from '../constants/sampleRequests';
 import { MAX_REQUEST_CHARS, useAnalysisStore } from '../store/useAnalysisStore';
 import type { ProjectType } from '../types/analysis';
 
@@ -48,10 +49,12 @@ export const AnalyzePage: React.FC = () => {
     error,
     setDraftRequest,
     setProjectType,
-    insertBakerySample,
+    insertCategorySample,
     clearDraft,
     analyzeRequest,
   } = useAnalysisStore();
+
+  const categorySample = getCategorySample(projectType);
 
   const handleAnalyze = async () => {
     const result = await analyzeRequest();
@@ -117,10 +120,10 @@ export const AnalyzePage: React.FC = () => {
             <button
               type="button"
               className="br-btn-link"
-              aria-label="Use the bakery sample"
-              onClick={insertBakerySample}
+              aria-label={categorySample.ariaLabel}
+              onClick={() => insertCategorySample(projectType)}
             >
-              New here? Fill in the bakery sample
+              {categorySample.label}
             </button>
           </div>
 

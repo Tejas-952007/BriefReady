@@ -1,4 +1,5 @@
 import { create } from 'zustand';
+import { CATEGORY_SAMPLES, getCategorySample } from '../constants/sampleRequests';
 import { analysisApi, extractApiError } from '../services/api';
 import type {
   Analysis,
@@ -10,8 +11,7 @@ import type {
   RequirementStatus,
 } from '../types/analysis';
 
-export const BAKERY_SAMPLE_REQUEST =
-  'I need a 5-page website for my bakery: Home, Menu, About, Contact and Gallery. People should be able to order cakes online. I will send the photos next week. Please make it simple and modern, and finish before 26 January.';
+export const BAKERY_SAMPLE_REQUEST = CATEGORY_SAMPLES.website.text;
 
 export const MAX_REQUEST_CHARS = 6000;
 
@@ -103,6 +103,7 @@ interface AnalysisState {
 
   setDraftRequest: (text: string) => void;
   setProjectType: (type: ProjectType) => void;
+  insertCategorySample: (type?: ProjectType) => void;
   insertBakerySample: () => void;
   clearDraft: () => void;
   clearError: () => void;
@@ -179,10 +180,17 @@ export const useAnalysisStore = create<AnalysisState>((set, get) => ({
     set({ projectType });
   },
 
+  insertCategorySample: (type) => {
+    const targetType = type ?? get().projectType;
+    const sample = getCategorySample(targetType);
+    const clipped = sample.text.slice(0, MAX_REQUEST_CHARS);
+    writeStorage(STORAGE_DRAFT_KEY, clipped);
+    writeStorage(STORAGE_TYPE_KEY, targetType);
+    set({ draftRequest: clipped, projectType: targetType, error: null });
+  },
+
   insertBakerySample: () => {
-    writeStorage(STORAGE_DRAFT_KEY, BAKERY_SAMPLE_REQUEST);
-    writeStorage(STORAGE_TYPE_KEY, 'website');
-    set({ draftRequest: BAKERY_SAMPLE_REQUEST, projectType: 'website', error: null });
+    get().insertCategorySample('website');
   },
 
   clearDraft: () => {
