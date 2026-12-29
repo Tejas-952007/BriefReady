@@ -136,7 +136,7 @@ Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/pu
 8. **Client Collaboration & Review Workflow** (`/questions` + `/share/:token`)
    - Generate a public, shareable review link for clients without requiring an account or login.
    - Clients can review the shared brief and submit responses to pending questions.
-   - Project owners can accept, reject, or request clarification on client responses.
+   - Project owners can accept, decline, or request clarification on client responses; declined and clarification-requested answers remain visible on `/share/:token` with the client's previous answer so they can submit a revised response (`Awaiting Review`) without creating duplicate records.
    - Accepted responses synchronize with relevant questions, brief content, and checklist items.
    - Client-provided changes are attributed and recorded in change history.
    - Share links support expiry and revocation.

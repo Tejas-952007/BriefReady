@@ -928,13 +928,16 @@ export class AnalysisService {
       const existingOpen = doc.clientResponses.find(
         (r) =>
           r.questionId === q.id &&
-          (r.status === 'PENDING_REVIEW' || r.status === 'CLARIFICATION_REQUESTED')
+          (r.status === 'PENDING_REVIEW' ||
+            r.status === 'CLARIFICATION_REQUESTED' ||
+            r.status === 'REJECTED')
       );
       if (existingOpen) {
         existingOpen.answer = cleanAnswer;
         existingOpen.responderName = responderName;
         existingOpen.status = 'PENDING_REVIEW';
         existingOpen.clarificationNote = undefined;
+        existingOpen.reviewedAt = undefined;
         existingOpen.submittedAt = now;
       } else {
         const item: ClientResponseItem = {
