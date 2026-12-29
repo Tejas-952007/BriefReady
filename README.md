@@ -246,6 +246,8 @@ Briefready/
 │       │       ├── BriefMetadata.tsx
 │       │       ├── BriefSection.tsx
 │       │       └── DownloadDropdown.tsx
+│       ├── constants/
+│       │   └── sampleRequests.ts
 │       ├── exporters/
 │       │   ├── DocxExporter.ts
 │       │   ├── MarkdownExporter.ts
@@ -254,6 +256,7 @@ Briefready/
 │       │   ├── AnalyzePage.tsx
 │       │   ├── BriefPage.tsx
 │       │   ├── ChecklistPage.tsx
+│       │   ├── ClientReviewPage.tsx
 │       │   ├── LandingPage.tsx
 │       │   ├── QuestionsPage.tsx
 │       │   └── ResultsPage.tsx
@@ -268,7 +271,8 @@ Briefready/
 │       └── utils/
 │           ├── briefDocumentBuilder.ts
 │           ├── clipboard.ts
-│           └── logoLoader.ts
+│           ├── logoLoader.ts
+│           └── outreach.ts
 └── server/
     ├── package.json
     ├── tsconfig.json
@@ -486,8 +490,8 @@ BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`R
 
 The following items are **planned** (not yet implemented):
 
-- Optional LLM-assisted semantic extraction paired with mandatory `QuoteVerifier` grounding.
-- Additional project-type templates (e.g., Mobile App, Branding, SaaS MVP).
+- Additional specialized domain templates (e.g., Legal, Healthcare, Hardware).
+- Multi-language client brief localization and RTL export support.
 - Version history and diffing for edited project briefs.
 - User authentication and shared team workspaces.
 - End-to-end Playwright browser test suite in CI.
