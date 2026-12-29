@@ -20,7 +20,7 @@ function extractBrandName(
 ): string | undefined {
   if (originalRequest) {
     const match = originalRequest.match(
-      /\b(?:brand|business|company|studio|store|shop)\s+(?:called|named)\s+([A-Z][A-Za-z0-9&-]{1,40})\b/
+      /\b(?:brand|business|company|studio|store|shop|application|app|platform|system|project|tool|service)\s+(?:called|named)\s+([A-Z][A-Za-z0-9&-]{1,40})\b/
     );
     if (match?.[1]) return match[1].trim();
   }
@@ -53,7 +53,7 @@ export class BriefCompiler {
       };
     }
 
-    const { confirmed, unclear, missing, contradictions = [] } = requirements;
+    const { confirmed, unclear, missing, contradictions = [], pendingDecisions = [] } = requirements;
     const brandName = extractBrandName(originalRequest, confirmed);
 
     // Single O(K) pass over confirmed requirements
@@ -160,7 +160,10 @@ export class BriefCompiler {
       }
     }
 
-    // Include contradictions in unresolved decisions
+    // Include pending decisions and contradictions in unresolved decisions
+    for (const pd of pendingDecisions) {
+      pendingTitles.push(`Pending decision: ${pd.title}`);
+    }
     for (const c of contradictions) {
       pendingTitles.push(`CONFLICT: ${c.title}`);
     }
@@ -169,7 +172,11 @@ export class BriefCompiler {
       ? primaryDeliverable.title
       : projectType === 'website'
         ? 'Website Project'
-        : 'Client Project';
+        : projectType === 'saas'
+          ? 'SaaS Platform'
+          : projectType === 'branding'
+            ? 'Brand Identity'
+            : 'Client Project';
 
     const defaultTitle = brandName ? `${brandName} — ${baseTitle}` : baseTitle;
 
@@ -194,19 +201,31 @@ export class BriefCompiler {
       functionalContent += ` Unresolved details (${unclearFuncReasons.join('; ')}): To be confirmed.`;
     }
 
+    const isDesignOrGeneral =
+      projectType === 'uiux' || projectType === 'branding' || projectType === 'general';
     const technicalContent =
       technicalTexts.length > 0
-        ? `${technicalTexts.join('. ')}. Hosting and domain setup: To be confirmed.`
-        : 'Hosting, domain, integrations, and technical stack: To be confirmed.';
+        ? isDesignOrGeneral
+          ? `${technicalTexts.join('. ')}.`
+          : `${technicalTexts.join('. ')}. Hosting and domain setup: To be confirmed.`
+        : isDesignOrGeneral
+          ? 'Not applicable unless implementation/hosting is added to scope.'
+          : 'Hosting, domain, integrations, and technical stack: To be confirmed.';
 
     const formatLaunchWindow = (raw: string): string => {
       const cleaned = raw.trim().replace(/^launch\s+/i, '').replace(/[.!?]+$/, '');
       return cleaned.charAt(0).toUpperCase() + cleaned.slice(1);
     };
 
+    const hasExactCalendarDate = timelineTitles.some((t) =>
+      /\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b/i.test(t)
+    );
+
     const deadlinePart =
       timelineTitles.length > 0
-        ? `Target launch window: ${timelineTitles.map(formatLaunchWindow).join(', ')}. Exact calendar launch date: To be confirmed.`
+        ? hasExactCalendarDate
+          ? `Target deadline: ${timelineTitles.map(formatLaunchWindow).join(', ')}.`
+          : `Target launch window: ${timelineTitles.map(formatLaunchWindow).join(', ')}. Exact calendar launch date: To be confirmed.`
         : firstRelativeDeadlineQuote
           ? `Target launch window: ${formatLaunchWindow(firstRelativeDeadlineQuote)}. Exact calendar launch date: To be confirmed.`
           : 'Launch date and project start date: To be confirmed.';

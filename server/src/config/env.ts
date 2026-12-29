@@ -10,7 +10,7 @@ const envSchema = z.object({
   CLIENT_ORIGIN: z.string().default('http://localhost:5173,http://localhost:5174'),
   GEMINI_API_KEY: z.string().trim().optional(),
   GEMINI_API_KEYS: z.string().trim().optional(),
-  GEMINI_MODEL: z.string().trim().min(1).default('gemini-2.5-flash'),
+  GEMINI_MODEL: z.string().trim().min(1).default('gemini-3.5-flash-lite'),
   GEMINI_TIMEOUT_MS: z.coerce.number().int().positive().default(30000),
   RATE_LIMIT_WINDOW_MS: z.coerce.number().int().positive().default(60000),
   RATE_LIMIT_MAX_AI: z.coerce.number().int().positive().default(20),

@@ -4,6 +4,41 @@ import { WorkspaceLayout } from '../components/WorkspaceLayout';
 import { MAX_REQUEST_CHARS, useAnalysisStore } from '../store/useAnalysisStore';
 import type { ProjectType } from '../types/analysis';
 
+const PROJECT_TYPE_META: Record<ProjectType, { label: string; description: string }> = {
+  website: {
+    label: 'Website',
+    description: 'Marketing sites, portfolios, and informational pages.',
+  },
+  ecommerce: {
+    label: 'E-commerce',
+    description: 'Online stores, product catalogs, checkout, and payments.',
+  },
+  mobile: {
+    label: 'Mobile App',
+    description: 'iOS, Android, or cross-platform mobile applications.',
+  },
+  saas: {
+    label: 'SaaS',
+    description: 'Multi-tenant web apps, subscriptions, roles, SSO, and billing.',
+  },
+  branding: {
+    label: 'Branding',
+    description: 'Brand identity, logos, colour palette, typography, and guidelines.',
+  },
+  uiux: {
+    label: 'UI/UX Design',
+    description: 'Wireframes, Figma prototypes, and design systems.',
+  },
+  software: {
+    label: 'Software Development',
+    description: 'Custom internal tools, APIs, dashboards, and systems.',
+  },
+  general: {
+    label: 'General Project',
+    description: 'Events, consulting, or multi-disciplinary client work.',
+  },
+};
+
 export const AnalyzePage: React.FC = () => {
   const navigate = useNavigate();
   const {
@@ -144,23 +179,27 @@ export const AnalyzePage: React.FC = () => {
               borderTop: '2px solid #111',
             }}
           >
-            <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
-              <span>Project type</span>
-              <select
-                aria-label="Project type"
-                value={projectType}
-                onChange={(e) => setProjectType(e.target.value as ProjectType)}
-                className="br-select"
-                style={{ width: 'auto', minHeight: 44, fontWeight: 600 }}
-              >
-                <option value="website">Website</option>
-                <option value="ecommerce">E-commerce</option>
-                <option value="mobile">Mobile App</option>
-                <option value="uiux">UI/UX Design</option>
-                <option value="software">Software Development</option>
-                <option value="general">General Project</option>
-              </select>
-            </label>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+              <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, fontWeight: 600 }}>
+                <span>Project type</span>
+                <select
+                  aria-label="Project type"
+                  value={projectType}
+                  onChange={(e) => setProjectType(e.target.value as ProjectType)}
+                  className="br-select"
+                  style={{ width: 'auto', minHeight: 44, fontWeight: 600 }}
+                >
+                  {(Object.keys(PROJECT_TYPE_META) as ProjectType[]).map((key) => (
+                    <option key={key} value={key}>
+                      {PROJECT_TYPE_META[key].label}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <span className="br-meta" style={{ fontSize: 12 }}>
+                {PROJECT_TYPE_META[projectType].description}
+              </span>
+            </div>
 
             <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
               <button

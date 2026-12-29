@@ -6,6 +6,8 @@ export const PROJECT_TYPES = [
   'website',
   'mobile',
   'ecommerce',
+  'saas',
+  'branding',
   'uiux',
   'software',
   'general',
@@ -131,4 +133,30 @@ export const updateQuestionSchema = z.object({
   reason: z.string().trim().max(500).optional(),
   answered: z.boolean().optional(),
   answer: z.string().trim().max(2000).optional(),
+});
+
+export const createShareLinkSchema = z.object({
+  expiresInDays: z.coerce.number().int().min(1).max(90).optional(),
+  regenerate: z.boolean().optional(),
+});
+
+export const submitClientResponseSchema = z.object({
+  responderName: z.string().trim().min(1).max(120).default('Client'),
+  answers: z
+    .array(
+      z.object({
+        questionId: z.string().trim().min(1),
+        answer: z.string().trim().min(1, 'Answer cannot be empty').max(1500),
+      })
+    )
+    .min(1, 'Please provide at least one answer.'),
+});
+
+export const requestClarificationSchema = z.object({
+  note: z
+    .string()
+    .trim()
+    .max(500)
+    .optional()
+    .transform((s) => s || 'Could you please provide more specific details?'),
 });

@@ -41,8 +41,20 @@ export function inferDecisionKey(
   if (explicitKey === 'revision_rounds') return 'revisionPolicy';
   if (explicitKey === 'approver') return 'approvalProcess';
   if (explicitKey === 'definition_of_done') return 'definitionOfDone';
-  if (explicitKey === 'payment_requirements') return 'paymentMethod';
+  if (explicitKey === 'payment_requirements' || explicitKey === 'billing_payment') return 'paymentMethod';
   if (explicitKey === 'design_references') return 'designStyle';
+  if (explicitKey === 'subscription_plans') return 'subscriptionPlans';
+  if (explicitKey === 'multi_tenancy') return 'multiTenancy';
+  if (explicitKey === 'usage_limits') return 'usageLimits';
+  if (explicitKey === 'data_retention') return 'dataRetention';
+  if (explicitKey === 'availability_uptime') return 'availabilityUptime';
+  if (explicitKey === 'auth_sso') return 'authSso';
+  if (explicitKey === 'target_audience') return 'targetAudience';
+  if (explicitKey === 'logo_deliverables') return 'logoDeliverables';
+  if (explicitKey === 'color_palette') return 'colorPalette';
+  if (explicitKey === 'typography') return 'typography';
+  if (explicitKey === 'usage_rights') return 'usageRights';
+  if (explicitKey === 'final_source_files') return 'finalSourceFiles';
 
   const combined = `${title} ${text} ${reason}`.toLowerCase();
 
@@ -114,7 +126,13 @@ function classifyPriorityByDecision(
   ) {
     return 'IMPORTANT';
   }
-  if (decisionKey === 'designStyle' || fallbackReasonCode === 'VAGUE_QUALITY') {
+  if (
+    decisionKey === 'designStyle' ||
+    decisionKey === 'usageLimits' ||
+    decisionKey === 'dataRetention' ||
+    decisionKey === 'availabilityUptime' ||
+    fallbackReasonCode === 'VAGUE_QUALITY'
+  ) {
     return 'OPTIONAL';
   }
   return 'IMPORTANT';
@@ -246,7 +264,21 @@ export class QuestionGenerator {
       );
     }
 
-    // 2. Unclear requirement questions
+    // 2. Explicit pending-decision questions
+    for (const pd of requirements.pendingDecisions ?? []) {
+      const key = pd.decisionKey ?? inferDecisionKey(pd.title, pd.question, pd.quote);
+      const priority: QuestionPriority =
+        key === 'eventDate' || key === 'notificationChannel' ? 'CRITICAL' : 'IMPORTANT';
+      pushCandidate(
+        key,
+        pd.question,
+        priority,
+        pd.id,
+        `Client explicitly undecided: "${pd.quote}"`
+      );
+    }
+
+    // 3. Unclear requirement questions
     for (const uncl of requirements.unclear) {
       const key = inferDecisionKey(
         uncl.title,

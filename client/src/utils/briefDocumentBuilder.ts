@@ -64,8 +64,8 @@ export function buildStructuredBrief(
   const clientName = (overrideClientName ?? analysis.brief.clientName).trim() || 'To be confirmed';
   const sourceSections = overrideSections ?? analysis.brief.sections;
 
-  const { confirmed, unclear, missing } = analysis.requirements;
-  const openItemsCount = unclear.length + missing.length;
+  const { confirmed, unclear, missing, pendingDecisions = [], contradictions = [] } = analysis.requirements;
+  const openItemsCount = unclear.length + missing.length + pendingDecisions.length + contradictions.length;
   const documentStatus = openItemsCount > 0 ? 'Awaiting answers' : 'Ready for sign-off';
 
   const sections: StructuredBriefSection[] = sourceSections.map((sec, idx) => {
@@ -121,10 +121,16 @@ export function buildStructuredBrief(
       const budgetConf = confirmed.filter((r) => r.category === 'budget');
       const relDeadline = unclear.find((u) => u.reasonCode === 'RELATIVE_DEADLINE');
 
+      const hasExactDate = timelineConf.some((t) =>
+        /\b\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}\b/i.test(
+          `${t.title} ${t.quote}`
+        )
+      );
+
       const launchDetail =
         timelineConf.length > 0
           ? timelineConf.map((t) => `${t.title} (“${t.quote.replace(/\.+$/, '')}”)`).join('; ') +
-            '. Exact calendar launch date: To be confirmed'
+            (hasExactDate ? '' : '. Exact calendar launch date: To be confirmed')
           : relDeadline
             ? `Target launch window: “${relDeadline.quote.replace(/\.+$/, '')}”. Exact calendar launch date: To be confirmed`
             : 'To be confirmed';
@@ -191,6 +197,8 @@ export function buildStructuredBrief(
 
     if (sec.key === 'pending') {
       const bullets = [
+        ...contradictions.map((c) => `CONFLICT: ${c.title}`),
+        ...pendingDecisions.map((pd) => `Pending decision: ${pd.title} (“${pd.quote}”)`),
         ...unclear
           .filter((u) => u.reasonCode === 'VAGUE_QUALITY')
           .map((u) => `${u.title} (“${u.quote}”)`),

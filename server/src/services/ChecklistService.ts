@@ -48,6 +48,22 @@ export class ChecklistService {
       });
     }
 
+    for (const pd of requirements.pendingDecisions ?? []) {
+      const key = pd.title.toLowerCase();
+      if (seen.has(key)) continue;
+      seen.add(key);
+      items.push({
+        id: makeId(),
+        title: `Pending decision: ${pd.title}`,
+        description: pd.question,
+        status: 'PENDING',
+        sourceRequirementId: pd.id,
+        completed: false,
+        createdAt: now,
+        updatedAt: now,
+      });
+    }
+
     // Include key blocking missing items (content, domain/hosting, budget) as PENDING
     const priorityMissingKeys = new Set([
       'content_ownership',

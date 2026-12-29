@@ -2,6 +2,8 @@ export type ProjectType =
   | 'website'
   | 'mobile'
   | 'ecommerce'
+  | 'saas'
+  | 'branding'
   | 'uiux'
   | 'software'
   | 'general';
@@ -82,11 +84,26 @@ export interface ContradictionItem {
   suggestedQuestion: string;
 }
 
+export interface PendingDecisionItem {
+  id: string;
+  title: string;
+  question: string;
+  quote: string;
+  startOffset?: number;
+  endOffset?: number;
+  verificationStatus?: VerificationStatus;
+  verified: boolean;
+  needsReview?: boolean;
+  decisionKey?: string;
+  status: 'PENDING_DECISION';
+}
+
 export interface RequirementCollection {
   confirmed: ConfirmedRequirement[];
   unclear: UnclearRequirement[];
   missing: MissingRequirement[];
   contradictions?: ContradictionItem[];
+  pendingDecisions?: PendingDecisionItem[];
 }
 
 export interface BriefSection {
@@ -134,6 +151,47 @@ export interface ClientQuestion {
   userEdited?: boolean;
 }
 
+export type ClientResponseStatus =
+  | 'PENDING_REVIEW'
+  | 'CLARIFICATION_REQUESTED'
+  | 'ACCEPTED'
+  | 'REJECTED';
+
+export interface ClientResponseItem {
+  id: string;
+  questionId: string;
+  questionText: string;
+  answer: string;
+  responderName: string;
+  status: ClientResponseStatus;
+  clarificationNote?: string;
+  submittedAt: string;
+  reviewedAt?: string;
+}
+
+export interface ChangeHistoryEntry {
+  id: string;
+  action:
+    | 'CLIENT_ANSWER_ACCEPTED'
+    | 'CLIENT_ANSWER_REJECTED'
+    | 'CLIENT_CLARIFICATION_REQUESTED'
+    | 'SHARE_CREATED'
+    | 'SHARE_REVOKED';
+  summary: string;
+  clientQuote?: string;
+  actor: string;
+  timestamp: string;
+}
+
+export interface PublicReviewData {
+  projectType: ProjectType;
+  brief: ProjectBrief;
+  questions: Array<Pick<ClientQuestion, 'id' | 'text' | 'priority' | 'reason' | 'answered' | 'answer'>>;
+  pendingDecisions: Array<{ id: string; title: string; question: string }>;
+  clientResponses: ClientResponseItem[];
+  shareExpiresAt?: string;
+}
+
 export interface Analysis {
   id: string;
   originalRequest: string;
@@ -143,6 +201,11 @@ export interface Analysis {
   brief: ProjectBrief;
   checklist: ChecklistItem[];
   questions: ClientQuestion[];
+  shareToken?: string;
+  shareExpiresAt?: string;
+  shareRevoked?: boolean;
+  clientResponses?: ClientResponseItem[];
+  changeHistory?: ChangeHistoryEntry[];
   createdAt: string;
   updatedAt: string;
 }

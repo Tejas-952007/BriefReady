@@ -1,7 +1,9 @@
 import mongoose, { Document, Schema } from 'mongoose';
 import {
+  ChangeHistoryEntry,
   ChecklistItem,
   ClientQuestion,
+  ClientResponseItem,
   ProjectBrief,
   ProjectType,
   RequirementCollection,
@@ -15,6 +17,11 @@ export interface AnalysisDoc extends Document {
   brief: ProjectBrief;
   checklist: ChecklistItem[];
   questions: ClientQuestion[];
+  shareToken?: string;
+  shareExpiresAt?: Date;
+  shareRevoked?: boolean;
+  clientResponses: ClientResponseItem[];
+  changeHistory: ChangeHistoryEntry[];
   createdAt: Date;
   updatedAt: Date;
 }
@@ -95,6 +102,23 @@ const ContradictionSchema = new Schema(
   { _id: false }
 );
 
+const PendingDecisionSchema = new Schema(
+  {
+    id: { type: String, required: true },
+    title: { type: String, required: true },
+    question: { type: String, required: true },
+    quote: { type: String, required: true },
+    startOffset: { type: Number, default: -1 },
+    endOffset: { type: Number, default: -1 },
+    verificationStatus: { type: String, enum: VERIFICATION_STATUSES, default: 'UNVERIFIED' },
+    verified: { type: Boolean, required: true, default: false },
+    needsReview: { type: Boolean, default: false },
+    decisionKey: { type: String },
+    status: { type: String, enum: ['PENDING_DECISION'], default: 'PENDING_DECISION' },
+  },
+  { _id: false }
+);
+
 const BriefSectionSchema = new Schema(
   {
     id: { type: String, required: true },
@@ -150,12 +174,53 @@ const QuestionSchema = new Schema(
   { _id: false }
 );
 
+const ClientResponseSchema = new Schema(
+  {
+    id: { type: String, required: true },
+    questionId: { type: String, required: true },
+    questionText: { type: String, required: true },
+    answer: { type: String, required: true },
+    responderName: { type: String, required: true, default: 'Client' },
+    status: {
+      type: String,
+      enum: ['PENDING_REVIEW', 'CLARIFICATION_REQUESTED', 'ACCEPTED', 'REJECTED'],
+      default: 'PENDING_REVIEW',
+    },
+    clarificationNote: { type: String },
+    submittedAt: { type: String, required: true },
+    reviewedAt: { type: String },
+  },
+  { _id: false }
+);
+
+const ChangeHistorySchema = new Schema(
+  {
+    id: { type: String, required: true },
+    action: {
+      type: String,
+      enum: [
+        'CLIENT_ANSWER_ACCEPTED',
+        'CLIENT_ANSWER_REJECTED',
+        'CLIENT_CLARIFICATION_REQUESTED',
+        'SHARE_CREATED',
+        'SHARE_REVOKED',
+      ],
+      required: true,
+    },
+    summary: { type: String, required: true },
+    clientQuote: { type: String },
+    actor: { type: String, required: true },
+    timestamp: { type: String, required: true },
+  },
+  { _id: false }
+);
+
 const AnalysisSchema = new Schema<AnalysisDoc>(
   {
     originalRequest: { type: String, required: true, maxlength: 6000 },
     projectType: {
       type: String,
-      enum: ['website', 'mobile', 'ecommerce', 'uiux', 'software', 'general'],
+      enum: ['website', 'mobile', 'ecommerce', 'saas', 'branding', 'uiux', 'software', 'general'],
       required: true,
       default: 'website',
     },
@@ -165,10 +230,16 @@ const AnalysisSchema = new Schema<AnalysisDoc>(
       unclear: { type: [UnclearSchema], default: [] },
       missing: { type: [MissingSchema], default: [] },
       contradictions: { type: [ContradictionSchema], default: [] },
+      pendingDecisions: { type: [PendingDecisionSchema], default: [] },
     },
     brief: { type: BriefSchema, required: true },
     checklist: { type: [ChecklistItemSchema], default: [] },
     questions: { type: [QuestionSchema], default: [] },
+    shareToken: { type: String, unique: true, sparse: true },
+    shareExpiresAt: { type: Date },
+    shareRevoked: { type: Boolean, default: false },
+    clientResponses: { type: [ClientResponseSchema], default: [] },
+    changeHistory: { type: [ChangeHistorySchema], default: [] },
   },
   {
     timestamps: true,
