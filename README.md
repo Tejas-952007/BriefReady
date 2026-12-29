@@ -490,12 +490,23 @@ Base URL: `/api`
 - **`DELETE /api/analyses/:id/requirements/:requirementId`** — Remove a requirement and update dependent outputs.
 
 ### Checklist
+- **`POST /api/analyses/:id/checklist`** — Add a new checklist item.
 - **`PATCH /api/analyses/:id/checklist/:itemId`** — Toggle `completed`, or update `title`, `description`, or `status` (`CONFIRMED` / `PENDING`).
 - **`DELETE /api/analyses/:id/checklist/:itemId`** — Delete a checklist item without deleting its source requirement.
 
 ### Client Questions
+- **`POST /api/analyses/:id/questions`** — Add a custom client question.
 - **`PATCH /api/analyses/:id/questions/:questionId`** — Edit `text`, `priority` (`CRITICAL` / `IMPORTANT` / `OPTIONAL`), or `reason`.
 - **`DELETE /api/analyses/:id/questions/:questionId`** — Delete a question.
+
+### Client Collaboration & Public Review
+- **`POST /api/analyses/:id/share`** — Generate a cryptographically random public share token (`/share/:token`) with optional expiry.
+- **`DELETE /api/analyses/:id/share`** — Revoke an active share link.
+- **`GET /api/analyses/share/:token`** — Publicly fetch the shared brief and open questions (rate-limited; excludes internal secrets).
+- **`POST /api/analyses/share/:token/respond`** — Submit client responses to pending questions without requiring an account or Gemini call.
+- **`POST /api/analyses/:id/responses/:responseId/accept`** — Accept a client response and sync it to the Brief, Checklist, and Questions with `[Client-provided]` attribution.
+- **`POST /api/analyses/:id/responses/:responseId/reject`** — Decline a client response.
+- **`POST /api/analyses/:id/responses/:responseId/clarify`** — Request clarification from the client.
 
 ---
 
@@ -506,7 +517,7 @@ MongoDB collection: `analyses` ([`server/src/models/Analysis.ts`](./server/src/m
 - **Indexes**: `{ createdAt: -1 }` and `{ projectType: 1, createdAt: -1 }`.
 - **Root Document (`Analysis`)**:
   - `originalRequest` (`String`, required, `maxlength: 6000`)
-  - `projectType` (`'website' | 'general'`)
+  - `projectType` (`'website' | 'ecommerce' | 'mobile' | 'uiux' | 'software' | 'general' | 'saas' | 'branding'`)
   - `status` (`'completed' | 'draft'`)
   - `requirements`: `{ confirmed: ConfirmedRequirement[], unclear: UnclearRequirement[], missing: MissingRequirement[] }`
     - Confirmed items store `id`, `title`, `description`, `category`, `quote`, `status: 'CONFIRMED'`, `verified`, `needsReview`.
@@ -515,24 +526,28 @@ MongoDB collection: `analyses` ([`server/src/models/Analysis.ts`](./server/src/m
   - `brief`: `{ title, clientName, statusLabel, dateLabel, sections[], userEdited, lastCompiledAt }`
   - `checklist`: `[{ id, title, description, status: 'CONFIRMED' | 'PENDING', sourceRequirementId, completed }]`
   - `questions`: `[{ id, text, priority: 'CRITICAL' | 'IMPORTANT' | 'OPTIONAL', relatedRequirementId, reason }]`
+  - `shareToken` (`String`, sparse unique index for `/share/:token`)
+  - `clientResponses`: `[{ id, questionId, answer, status, submittedAt, reviewedAt }]`
+  - `changeHistory`: `[{ id, summary, source, timestamp }]`
   - `createdAt`, `updatedAt` (Mongoose timestamps)
 
 ---
 
 ## 11. Requirement Classification and Evidence Verification
 
-BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`RequirementAnalyzer` + `QuoteVerifier`) rather than an external LLM API:
+BriefReady combines **optional Gemini-assisted extraction** (`GeminiService`) with a **deterministic verification and domain-rule pipeline** (`RequirementAnalyzer`, `QuoteVerifier`, `MissingDetector`, `RequirementCoverageVerifier`, `PendingDecisionExtractor`):
 
-- **Confirmed (`CONFIRMED`)**: Extracted only when an explicit phrase matches in the original message and passes `QuoteVerifier.verify()` (exact, case-insensitive, whitespace-normalized, or punctuation-normalized match).
+- **Confirmed (`CONFIRMED`)**: Accepted only when backed by an explicit phrase from the original message that passes `QuoteVerifier.verify()` (exact, case-insensitive, whitespace-normalized, or punctuation-normalized match).
 - **Unclear (`UNCLEAR`)**: Flags ambiguous adjectives (`modern`, `simple`, `clean`, etc.), relative deadlines (`next week`, `ASAP`, `before 26 January`), unspecified quantities (`a few pages`), ambiguous functionality (e.g., online ordering without payment method), unclear responsibilities, and contradictory instructions.
-- **Missing (`MISSING`)**: Checks coverage against 15 predefined `website` or 13 `general` requirement templates using a `Set<string>` lookup. Uncovered items are marked `"Not mentioned in the original request."`.
+- **Missing (`MISSING`)**: Checks coverage across all **8 project categories** (`website`, `ecommerce`, `mobile`, `uiux`, `software`, `general`, `saas`, `branding`) with domain-specific exclusions (e.g., pure branding requests do not trigger irrelevant hosting/database missing items). Uncovered items are marked `"Not mentioned in the original request."`.
 - **Responsible Design**: BriefReady never fabricates source quotations or treats assumptions as confirmed requirements. Manually entered requirements with unverified quotes are marked `verified: false` and `needsReview: true`.
 
 ---
 
 ## 12. Privacy and Security
 
-- **Zero External AI Transmission**: Client messages are processed locally by the Express backend and stored in your configured MongoDB instance — no third-party AI API keys or external LLM calls are made.
+- **Server-Side API Keys**: `GEMINI_API_KEY` / `GEMINI_API_KEYS` live strictly in `server/.env` and are never exposed to the React client. Client collaboration (`/share/:token`), brief editing, exports, and deterministic verification run without requiring external AI calls.
+- **Safe Public Share Links**: Public review endpoints (`/api/analyses/share/:token`) use cryptographically random tokens, support expiry and revocation, are rate-limited (`publicShareRateLimiter`), and expose only the shared brief and questions — never internal IDs, raw owner data, or secrets.
 - **Secrets Management**: `.env` files are excluded from Git via `.gitignore`; `.env.example` contains only non-sensitive defaults.
 - **Input & Payload Protection**: Zod schemas enforce non-empty, non-whitespace-only strings up to `6,000` characters, and Express limits JSON payloads to `64kb`.
 - **Safe Error Handling**: Mongoose cast/network errors and Zod validation errors are mapped to clean JSON error responses without exposing stack traces or database credentials.
@@ -542,11 +557,12 @@ BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`R
 
 ## 13. Responsible Design and Limitations
 
-- **Human-in-the-Loop**: A matching quote proves where text came from, not that it was interpreted correctly; users retain final edit/delete/reclassify control over every requirement, brief section, checklist item, and question.
+- **Human-in-the-Loop**: A matching quote proves where text came from, not that it was interpreted correctly; users retain final edit/delete/reclassify control over every requirement, brief section, checklist item, and question, and accepted client responses preserve `[Client-provided]` provenance.
 - **Current Limitations**:
-  - Requirement extraction uses deterministic regex/rule patterns rather than an LLM, so highly idiomatic or domain-specific phrasing outside the rule set may require manual addition.
+  - Live AI extraction requires a configured `GEMINI_API_KEY`; without it, BriefReady falls back to deterministic extraction/verification rules.
+  - Benchmark scores (`docs/BENCHMARK_REPORT.md`) reflect our curated 48-case ground-truth dataset and do not guarantee 100% accuracy on arbitrary unseen inputs.
   - PDF export uses built-in Helvetica via `jspdf` rather than embedding custom `Space Grotesk` font glyphs.
-  - Authentication/multi-user workspaces are not implemented in this version.
+  - Multi-user owner authentication and multi-project workspace dashboards are not implemented in this version.
 
 ---
 
@@ -554,10 +570,9 @@ BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`R
 
 The following items are **planned** (not yet implemented):
 
-- Optional LLM-assisted semantic extraction paired with mandatory `QuoteVerifier` grounding.
-- Additional project-type templates (e.g., Mobile App, Branding, SaaS MVP).
-- Version history and diffing for edited project briefs.
-- User authentication and shared team workspaces.
+- Expand the benchmark dataset with broader anonymized real-world client requests and run automated AI vs. deterministic regression tracking in CI.
+- Add owner authentication (OAuth / magic link), multi-project history dashboards, and visual diffing between brief revisions.
+- Expand client review capabilities with richer feedback workflows, improved response tracking, and more detailed change history.
 - End-to-end Playwright browser test suite in CI.
 
 ---
