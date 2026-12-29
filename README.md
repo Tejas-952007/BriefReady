@@ -27,35 +27,34 @@
 6. [System Architecture](#6-system-architecture)
 7. [Project Directory Structure](#7-project-directory-structure)
 8. [Installation and Local Setup](#8-installation-and-local-setup)
-9. [Environment Variables](#9-environment-variables)
-10. [API Documentation](#10-api-documentation)
-11. [Data Models](#11-data-models)
-12. [Requirement Classification and Evidence Verification](#12-requirement-classification-and-evidence-verification)
-13. [Privacy and Security](#13-privacy-and-security)
-14. [Responsible Design and Limitations](#14-responsible-design-and-limitations)
-15. [Roadmap](#15-roadmap)
-16. [Team and Contributions](#16-team-and-contributions)
-17. [Acknowledgements and Disclosures](#17-acknowledgements-and-disclosures)
-18. [License](#18-license)
+9. [API Documentation](#9-api-documentation)
+10. [Data Models](#10-data-models)
+11. [Requirement Classification and Evidence Verification](#11-requirement-classification-and-evidence-verification)
+12. [Privacy and Security](#12-privacy-and-security)
+13. [Responsible Design and Limitations](#13-responsible-design-and-limitations)
+14. [Roadmap](#14-roadmap)
+15. [Team and Contributions](#15-team-and-contributions)
+16. [Acknowledgements and Disclosures](#16-acknowledgements-and-disclosures)
+17. [License](#17-license)
 
 ---
 
 ## 1. Project Introduction
 
-**BriefReady** is a full-stack MERN (MongoDB, Express, React, Node.js) application built with TypeScript that transforms unstructured client messages into structured, evidence-backed project briefs, deliverables checklists, and prioritized client clarification questions.
+**BriefReady** is a full-stack MERN (MongoDB, Express, React, Node.js) application built with TypeScript that turns unstructured client messages into evidence-backed project briefs, deliverables checklists, prioritized clarification questions, and a passwordless client review workflow.
 
 ### The Problem
 
-Freelancers, small agencies, consultants, and student teams frequently receive project requests via informal emails or chat messages. These messages often contain vague adjectives (*"simple and modern"*), relative timelines (*"next week"*, *"ASAP"*), and omitted decisions (budget, content ownership, revision rounds, approval process). Guessing what the client meant leads to scope creep, rework, and disputes.
+Freelancers, small agencies, consultants, and student teams frequently receive project requests via informal emails or chat messages. These messages often contain vague adjectives (*"simple and modern"*), relative timelines (*"next week"*, *"ASAP"*), contradictory instructions, and omitted decisions (budget, content ownership, revision rounds, approval process). Guessing what the client meant leads to scope creep, rework, and disputes.
 
 ### How BriefReady Solves It
 
-BriefReady enforces a strict **Evidence Rule** (*"No quote, no confirmed"*):
+BriefReady pairs optional Gemini-assisted extraction with a strict deterministic **Evidence Rule** (*"No quote, no confirmed"*):
 
-- **Confirmed** requirements are only accepted when backed by a verifiable quotation from the client's original message.
-- **Unclear** statements are flagged with the exact phrase, ambiguity reason, and a suggested question.
-- **Missing** project decisions are surfaced from predefined `website` and `general` project checklists with `"Not mentioned in the original request."` — never fabricated.
-- From those verified requirements, BriefReady compiles an editable 7-section **Project Brief**, a **Deliverables Checklist**, and up to **7 prioritized Client Questions**.
+- **Confirmed** requirements are accepted only when backed by a verifiable quotation from the client's original message.
+- **Unclear** statements are flagged with the exact phrase, ambiguity or conflict reason, and a suggested question.
+- **Missing** project decisions are surfaced across **8 project categories** (`Website`, `E-commerce`, `Mobile App`, `Software`, `UI/UX`, `General`, `SaaS`, and `Branding`) with `"Not mentioned in the original request."` — never fabricated.
+- From those verified requirements, BriefReady compiles an editable **9-section Project Brief** (exportable as DOCX, PDF, and Markdown), a **Deliverables Checklist**, up to **7 prioritized Client Questions**, and a shareable `/share/:token` **Client Review** link whose accepted responses sync back with `[Client-provided]` attribution.
 
 ---
 
@@ -65,7 +64,7 @@ Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/pu
 
 ### Full Product Demo Video
 
-[![BriefReady Full Product Demo](./docs/demo/briefready-preview.gif)](https://github.com/kadz23dev/BriefReady/blob/main/docs/demo/briefready-demo.mp4)
+[![BriefReady Full Product Demo](./docs/demo/briefready-preview.gif)](./docs/demo/briefready-demo.mp4)
 
 > Click the preview above to watch the full **1440×860 HD MP4** ([`./docs/demo/briefready-demo.mp4`](./docs/demo/briefready-demo.mp4)) — 56s end-to-end walkthrough: Landing → Category-Specific Sample & Live Gemini Analysis → Quote Highlights & Gaps → 9-Section Brief (Copy, PDF Export & Approve) → Checklist (Track & Add Item) → Client Outreach (Share Link, Copy Message, Email) → Client Reply Auto-Sync & Live Client Review Portal.
 
@@ -372,6 +371,7 @@ Briefready/
 - **Node.js**: v20+ (verified on v24.14.0)
 - **npm**: v10+ (verified on v11.9.0)
 - **MongoDB**: Running locally on `mongodb://127.0.0.1:27017` (or provide a `MONGODB_URI`)
+- **Gemini API Key** *(optional for deterministic mode / required for live AI extraction)*: Get one from Google AI Studio
 
 ### Local Setup
 
@@ -389,13 +389,19 @@ Briefready/
    ```
 
 3. **Configure environment variables**
-   Create `server/.env` based on `.env.example`:
+   Create `server/.env` based on [`.env.example`](./.env.example):
    ```env
    PORT=5000
    NODE_ENV=development
    MONGODB_URI=mongodb://127.0.0.1:27017/briefready
    CLIENT_ORIGIN=http://localhost:5173,http://localhost:5174
+
+   # Optional: enables live Gemini extraction (deterministic verification runs either way)
+   GEMINI_API_KEY=your_gemini_api_key_here
+   GEMINI_MODEL=gemini-2.5-flash
+   GEMINI_TIMEOUT_MS=30000
    ```
+   > If you want the client to point to a custom API URL instead of Vite's `/api` proxy, create `client/.env` with `VITE_API_BASE_URL=http://localhost:5000/api`.
 
 4. **Start the application**
    Run both the Express API (`:5000`) and Vite dev server (`:5173` / `:5174`) concurrently:
@@ -409,9 +415,20 @@ Briefready/
    ```
 
 5. **Open in browser**
-   Visit `http://localhost:5173` (or the port printed by Vite if `5173` is already occupied).
+   Visit `http://localhost:5173` (or the port printed by Vite if `5173` is already occupied). Health check: `GET http://localhost:5000/api/health`.
 
-### Available Root Scripts (`package.json`)
+### How to Use BriefReady (2-Minute Walkthrough)
+
+1. **Paste or load a sample request (`/analyze`):** Choose one of the 8 project categories (`Website`, `E-commerce`, `Mobile App`, `Software`, `UI/UX`, `General`, `SaaS`, `Branding`), click **Load sample** (or paste any client message up to 6,000 chars), and click **Analyze request**.
+2. **Inspect evidence (`/results`):** Click any **Confirmed** or **Unclear** item to scroll to and highlight the exact source quote in the original message. Edit, delete, or reclassify items as needed.
+3. **Edit & export the brief (`/brief`):** Review the compiled 9-section brief (`"To be confirmed"` marks unresolved items), edit inline, **Save**, or **Download** as **DOCX**, **PDF**, or **Markdown**.
+4. **Track deliverables (`/checklist`):** Check off items, filter by `All` / `Confirmed` / `Pending`, or add/remove tasks.
+5. **Collaborate with the client (`/questions` → `/share/:token`):**
+   - Click **Create review link** and open the generated `/share/<token>` URL in an **Incognito/private window** (no login required).
+   - Submit client answers from the share page, then return to `/questions` to **Accept**, **Reject**, or **Request Clarification**.
+   - Accepted answers update the Brief and Checklist with `[Client-provided]` provenance.
+
+### Available Scripts
 
 | Script | Command | Description |
 |---|---|---|
@@ -419,26 +436,12 @@ Briefready/
 | `npm run build` | `npm --prefix server run build && npm --prefix client run build` | Compiles TypeScript server and Vite production bundle |
 | `npm test` | `npm --prefix server test` | Runs Vitest unit and integration tests |
 | `npm run typecheck` | `npm --prefix server run typecheck && npm --prefix client run typecheck` | Runs `tsc --noEmit` on server and client |
+| `npm --prefix server run eval` | `tsx src/evaluation/runCliBenchmark.ts` | Runs the 48-case deterministic benchmark (`docs/BENCHMARK_REPORT.md` & `.json`) |
+| `npm --prefix server run eval:ai` | `tsx src/evaluation/runCliBenchmark.ts --ai` | Runs the optional Gemini-assisted benchmark (requires `GEMINI_API_KEY`) |
 
 ---
 
-## 9. Environment Variables
-
-Source of truth: [`.env.example`](./.env.example).
-
-| Variable | Purpose | Required | Default |
-|---|---|---|---|
-| `PORT` | Express API listening port | No | `5000` |
-| `NODE_ENV` | Runtime environment (`development` / `production`) | No | `development` |
-| `MONGODB_URI` | MongoDB connection string | Yes (for persistence) | `mongodb://127.0.0.1:27017/briefready` |
-| `CLIENT_ORIGIN` | Allowed CORS origin(s), comma-separated | No | `http://localhost:5173,http://localhost:5174` |
-| `VITE_API_BASE_URL` | Optional frontend API base URL override | No | `/api` (proxied by Vite to `:5000`) |
-
-> Never commit `.env`, `server/.env`, or `client/.env`. All `.env` files are excluded in `.gitignore`.
-
----
-
-## 10. API Documentation
+## 9. API Documentation
 
 Base URL: `/api`
 
@@ -487,23 +490,34 @@ Base URL: `/api`
 - **`DELETE /api/analyses/:id/requirements/:requirementId`** — Remove a requirement and update dependent outputs.
 
 ### Checklist
+- **`POST /api/analyses/:id/checklist`** — Add a new checklist item.
 - **`PATCH /api/analyses/:id/checklist/:itemId`** — Toggle `completed`, or update `title`, `description`, or `status` (`CONFIRMED` / `PENDING`).
 - **`DELETE /api/analyses/:id/checklist/:itemId`** — Delete a checklist item without deleting its source requirement.
 
 ### Client Questions
+- **`POST /api/analyses/:id/questions`** — Add a custom client question.
 - **`PATCH /api/analyses/:id/questions/:questionId`** — Edit `text`, `priority` (`CRITICAL` / `IMPORTANT` / `OPTIONAL`), or `reason`.
 - **`DELETE /api/analyses/:id/questions/:questionId`** — Delete a question.
 
+### Client Collaboration & Public Review
+- **`POST /api/analyses/:id/share`** — Generate a cryptographically random public share token (`/share/:token`) with optional expiry.
+- **`DELETE /api/analyses/:id/share`** — Revoke an active share link.
+- **`GET /api/analyses/share/:token`** — Publicly fetch the shared brief and open questions (rate-limited; excludes internal secrets).
+- **`POST /api/analyses/share/:token/respond`** — Submit client responses to pending questions without requiring an account or Gemini call.
+- **`POST /api/analyses/:id/responses/:responseId/accept`** — Accept a client response and sync it to the Brief, Checklist, and Questions with `[Client-provided]` attribution.
+- **`POST /api/analyses/:id/responses/:responseId/reject`** — Decline a client response.
+- **`POST /api/analyses/:id/responses/:responseId/clarify`** — Request clarification from the client.
+
 ---
 
-## 11. Data Models
+## 10. Data Models
 
 MongoDB collection: `analyses` ([`server/src/models/Analysis.ts`](./server/src/models/Analysis.ts)).
 
 - **Indexes**: `{ createdAt: -1 }` and `{ projectType: 1, createdAt: -1 }`.
 - **Root Document (`Analysis`)**:
   - `originalRequest` (`String`, required, `maxlength: 6000`)
-  - `projectType` (`'website' | 'general'`)
+  - `projectType` (`'website' | 'ecommerce' | 'mobile' | 'uiux' | 'software' | 'general' | 'saas' | 'branding'`)
   - `status` (`'completed' | 'draft'`)
   - `requirements`: `{ confirmed: ConfirmedRequirement[], unclear: UnclearRequirement[], missing: MissingRequirement[] }`
     - Confirmed items store `id`, `title`, `description`, `category`, `quote`, `status: 'CONFIRMED'`, `verified`, `needsReview`.
@@ -512,24 +526,28 @@ MongoDB collection: `analyses` ([`server/src/models/Analysis.ts`](./server/src/m
   - `brief`: `{ title, clientName, statusLabel, dateLabel, sections[], userEdited, lastCompiledAt }`
   - `checklist`: `[{ id, title, description, status: 'CONFIRMED' | 'PENDING', sourceRequirementId, completed }]`
   - `questions`: `[{ id, text, priority: 'CRITICAL' | 'IMPORTANT' | 'OPTIONAL', relatedRequirementId, reason }]`
+  - `shareToken` (`String`, sparse unique index for `/share/:token`)
+  - `clientResponses`: `[{ id, questionId, answer, status, submittedAt, reviewedAt }]`
+  - `changeHistory`: `[{ id, summary, source, timestamp }]`
   - `createdAt`, `updatedAt` (Mongoose timestamps)
 
 ---
 
-## 12. Requirement Classification and Evidence Verification
+## 11. Requirement Classification and Evidence Verification
 
-BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`RequirementAnalyzer` + `QuoteVerifier`) rather than an external LLM API:
+BriefReady combines **optional Gemini-assisted extraction** (`GeminiService`) with a **deterministic verification and domain-rule pipeline** (`RequirementAnalyzer`, `QuoteVerifier`, `MissingDetector`, `RequirementCoverageVerifier`, `PendingDecisionExtractor`):
 
-- **Confirmed (`CONFIRMED`)**: Extracted only when an explicit phrase matches in the original message and passes `QuoteVerifier.verify()` (exact, case-insensitive, whitespace-normalized, or punctuation-normalized match).
+- **Confirmed (`CONFIRMED`)**: Accepted only when backed by an explicit phrase from the original message that passes `QuoteVerifier.verify()` (exact, case-insensitive, whitespace-normalized, or punctuation-normalized match).
 - **Unclear (`UNCLEAR`)**: Flags ambiguous adjectives (`modern`, `simple`, `clean`, etc.), relative deadlines (`next week`, `ASAP`, `before 26 January`), unspecified quantities (`a few pages`), ambiguous functionality (e.g., online ordering without payment method), unclear responsibilities, and contradictory instructions.
-- **Missing (`MISSING`)**: Checks coverage against 15 predefined `website` or 13 `general` requirement templates using a `Set<string>` lookup. Uncovered items are marked `"Not mentioned in the original request."`.
+- **Missing (`MISSING`)**: Checks coverage across all **8 project categories** (`website`, `ecommerce`, `mobile`, `uiux`, `software`, `general`, `saas`, `branding`) with domain-specific exclusions (e.g., pure branding requests do not trigger irrelevant hosting/database missing items). Uncovered items are marked `"Not mentioned in the original request."`.
 - **Responsible Design**: BriefReady never fabricates source quotations or treats assumptions as confirmed requirements. Manually entered requirements with unverified quotes are marked `verified: false` and `needsReview: true`.
 
 ---
 
-## 13. Privacy and Security
+## 12. Privacy and Security
 
-- **Zero External AI Transmission**: Client messages are processed locally by the Express backend and stored in your configured MongoDB instance — no third-party AI API keys or external LLM calls are made.
+- **Server-Side API Keys**: `GEMINI_API_KEY` / `GEMINI_API_KEYS` live strictly in `server/.env` and are never exposed to the React client. Client collaboration (`/share/:token`), brief editing, exports, and deterministic verification run without requiring external AI calls.
+- **Safe Public Share Links**: Public review endpoints (`/api/analyses/share/:token`) use cryptographically random tokens, support expiry and revocation, are rate-limited (`publicShareRateLimiter`), and expose only the shared brief and questions — never internal IDs, raw owner data, or secrets.
 - **Secrets Management**: `.env` files are excluded from Git via `.gitignore`; `.env.example` contains only non-sensitive defaults.
 - **Input & Payload Protection**: Zod schemas enforce non-empty, non-whitespace-only strings up to `6,000` characters, and Express limits JSON payloads to `64kb`.
 - **Safe Error Handling**: Mongoose cast/network errors and Zod validation errors are mapped to clean JSON error responses without exposing stack traces or database credentials.
@@ -537,29 +555,29 @@ BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`R
 
 ---
 
-## 14. Responsible Design and Limitations
+## 13. Responsible Design and Limitations
 
-- **Human-in-the-Loop**: A matching quote proves where text came from, not that it was interpreted correctly; users retain final edit/delete/reclassify control over every requirement, brief section, checklist item, and question.
+- **Human-in-the-Loop**: A matching quote proves where text came from, not that it was interpreted correctly; users retain final edit/delete/reclassify control over every requirement, brief section, checklist item, and question, and accepted client responses preserve `[Client-provided]` provenance.
 - **Current Limitations**:
-  - Requirement extraction uses deterministic regex/rule patterns rather than an LLM, so highly idiomatic or domain-specific phrasing outside the rule set may require manual addition.
+  - Live AI extraction requires a configured `GEMINI_API_KEY`; without it, BriefReady falls back to deterministic extraction/verification rules.
+  - Benchmark scores (`docs/BENCHMARK_REPORT.md`) reflect our curated 48-case ground-truth dataset and do not guarantee 100% accuracy on arbitrary unseen inputs.
   - PDF export uses built-in Helvetica via `jspdf` rather than embedding custom `Space Grotesk` font glyphs.
-  - Authentication/multi-user workspaces are not implemented in this version.
+  - Multi-user owner authentication and multi-project workspace dashboards are not implemented in this version.
 
 ---
 
-## 15. Roadmap
+## 14. Roadmap
 
 The following items are **planned** (not yet implemented):
 
-- Optional LLM-assisted semantic extraction paired with mandatory `QuoteVerifier` grounding.
-- Additional project-type templates (e.g., Mobile App, Branding, SaaS MVP).
-- Version history and diffing for edited project briefs.
-- User authentication and shared team workspaces.
+- Expand the benchmark dataset with broader anonymized real-world client requests and run automated AI vs. deterministic regression tracking in CI.
+- Add owner authentication (OAuth / magic link), multi-project history dashboards, and visual diffing between brief revisions.
+- Expand client review capabilities with richer feedback workflows, improved response tracking, and more detailed change history.
 - End-to-end Playwright browser test suite in CI.
 
 ---
 
-## 16. Team and Contributions
+## 15. Team and Contributions
 
 | Member | Role | Contributions |
 |---|---|---|
@@ -570,7 +588,7 @@ The following items are **planned** (not yet implemented):
 
 ---
 
-## 17. Acknowledgements and Disclosures
+## 16. Acknowledgements and Disclosures
 
 - **Open-Source Libraries**: React, Vite, React Router, Zustand, Axios, Express, Mongoose, Zod, `docx`, `jspdf`, `jspdf-autotable`, Vitest, Supertest.
 - **Fonts**: Google Fonts (`Space Grotesk`, `Inter`, `IBM Plex Mono`).
@@ -578,6 +596,6 @@ The following items are **planned** (not yet implemented):
 
 ---
 
-## 18. License
+## 17. License
 
 This project is licensed under the **MIT License** — see the [`LICENSE`](./LICENSE) file for full details.
