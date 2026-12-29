@@ -212,8 +212,8 @@ Official brand asset: [`./client/public/assets/briefready-logo.png`](./client/pu
 
 ![BriefReady System Architecture](./docs/screenshots/architecture.png)
 
-- **Frontend**: Presentation components remain decoupled from database logic. All mutations go through `useAnalysisStore` -> `analysisApi` -> Express REST API.
-- **Backend**: Express routes delegate to `AnalysisController` (request parsing/response) -> `AnalysisService` (orchestration & persistence) -> `GeminiService` + deterministic domain services (`RequirementAnalyzer`, `QuoteVerifier`, `MissingDetector`, `BriefCompiler`, `ChecklistService`, `QuestionGenerator`).
+- **Frontend**: Presentation components remain decoupled from database logic. All mutations go through `useAnalysisStore` -> `analysisApi` -> Express REST API (`/api/analyses` and `/share`), covering workspace pages, public `ClientReviewPage` (`/share/:token`), category-specific samples (`sampleRequests.ts`), and WhatsApp/Email outreach (`outreach.ts`).
+- **Backend**: Express `analysisRoutes` (`aiRateLimiter` & `shareRateLimiter`) delegate to `AnalysisController` (request parsing/response) -> `AnalysisService` (orchestration, persistence & collaboration) -> `GeminiService` + deterministic domain services (`RequirementAnalyzer`, `QuoteVerifier`, `MissingDetector` across 8 project categories, `RequirementCoverageVerifier`, `PendingDecisionExtractor`, `BriefCompiler`, `ChecklistService`, `QuestionGenerator`).
 - **Exporters**: `DocxExporter`, `PdfExporter`, and `MarkdownExporter` consume a single unified `StructuredBriefDocument` built by `briefDocumentBuilder.ts`.
 
 ---
@@ -246,8 +246,6 @@ Briefready/
 │       │       ├── BriefMetadata.tsx
 │       │       ├── BriefSection.tsx
 │       │       └── DownloadDropdown.tsx
-│       ├── constants/
-│       │   └── sampleRequests.ts
 │       ├── exporters/
 │       │   ├── DocxExporter.ts
 │       │   ├── MarkdownExporter.ts
@@ -256,7 +254,6 @@ Briefready/
 │       │   ├── AnalyzePage.tsx
 │       │   ├── BriefPage.tsx
 │       │   ├── ChecklistPage.tsx
-│       │   ├── ClientReviewPage.tsx
 │       │   ├── LandingPage.tsx
 │       │   ├── QuestionsPage.tsx
 │       │   └── ResultsPage.tsx
@@ -271,8 +268,7 @@ Briefready/
 │       └── utils/
 │           ├── briefDocumentBuilder.ts
 │           ├── clipboard.ts
-│           ├── logoLoader.ts
-│           └── outreach.ts
+│           └── logoLoader.ts
 └── server/
     ├── package.json
     ├── tsconfig.json
@@ -490,8 +486,8 @@ BriefReady currently uses a **deterministic, rule-based NLP/regex pipeline** (`R
 
 The following items are **planned** (not yet implemented):
 
-- Additional specialized domain templates (e.g., Legal, Healthcare, Hardware).
-- Multi-language client brief localization and RTL export support.
+- Optional LLM-assisted semantic extraction paired with mandatory `QuoteVerifier` grounding.
+- Additional project-type templates (e.g., Mobile App, Branding, SaaS MVP).
 - Version history and diffing for edited project briefs.
 - User authentication and shared team workspaces.
 - End-to-end Playwright browser test suite in CI.
