@@ -9,14 +9,16 @@ import {
 } from '../types/analysis.js';
 import { GeminiService } from './geminiService.js';
 import { MissingDetector } from './MissingDetector.js';
+import { PendingDecisionExtractor } from './PendingDecisionExtractor.js';
 import { QuoteVerifier } from './QuoteVerifier.js';
+import { RequirementCoverageVerifier } from './RequirementCoverageVerifier.js';
 
 const NOT_MENTIONED = 'Not mentioned in the original request.';
 
 // Precompiled regular expressions for O(N) single-pass / bounded rule scanning
 const SENTENCE_SPLIT_RE = /[^.!?\n]+[.!?]?/g;
 const PAGE_COUNT_WEBSITE_RE =
-  /\b(\d{1,2})\s*-?\s*page\s+(?:website|site)(?:\s+for\s+[^.,;!\n]+)?/i;
+  /\b(\d{1,2})\s*-?\s*page\s+(?:[\w-]+\s+){0,2}(?:website|site)(?:\s+for\s+[^.,;!\n]+)?/i;
 const WEBSITE_FOR_RE =
   /\b(?:a\s+)?(?:website|web\s+app|landing\s+page|portfolio|e-?commerce\s+store|online\s+store|portal)\s+(?:for\s+[^.,;!\n]+)?/i;
 const GENERAL_PROJECT_RE =
@@ -33,7 +35,7 @@ const EXPLICIT_BUDGET_RE =
 const EXPLICIT_FULL_DATE_RE =
   /\b(\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{4}|(?:January|February|March|April|May|June|July|August|September|October|November|December)\s+\d{1,2},?\s+\d{4}|\d{4}-\d{2}-\d{2})\b/i;
 const RELATIVE_DEADLINE_RE =
-  /\b(before\s+\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)|next\s+(?:week|month|friday|monday)|this\s+(?:week|month|weekend)|asap|as\s+soon\s+as\s+possible|quickly|urgently?|right\s+away|in\s+a\s+few\s+days|end\s+of\s+(?:the\s+)?(?:week|month))\b/gi;
+  /\b(before\s+\d{1,2}\s+(?:January|February|March|April|May|June|July|August|September|October|November|December)(?!\s+\d{4})|next\s+(?:week|month|friday|monday)|this\s+(?:week|month|weekend)|asap|as\s+soon\s+as\s+possible|quickly|urgently?|right\s+away|in\s+a\s+few\s+days|end\s+of\s+(?:the\s+)?(?:week|month))\b/gi;
 const VAGUE_QUALITY_RE =
   /\b(simple\s+and\s+modern|modern\s+and\s+simple|clean\s+and\s+modern|modern|simple|attractive|professional|user-?friendly|high-?quality|sleek|minimalist|nice|aesthetic|intuitive|clean)\b/gi;
 const UNSPECIFIED_QTY_RE =
@@ -44,6 +46,10 @@ const DOMAIN_HOSTING_RE = /\b(domain|hosting|vercel|netlify|aws|godaddy|namechea
 const INTEGRATION_RE = /\b(integrat(?:e|ion)\s+with\s+[\w\s]{2,30}|crm|mailchimp|shopify|wordpress|stripe)\b/i;
 const REVISION_RE = /\b(\d+\s+revision\s+rounds?|revisions?\s+included)\b/i;
 const APPROVAL_RE = /\b(approv(?:e|al)\s+by\s+[\w\s]{2,25}|sign-?off\s+by\s+[\w\s]{2,25})\b/i;
+const SAAS_FEATURE_RE =
+  /\b(multi-?tenant(?:\s+workspaces?)?|subscription\s+(?:plans?|tiers?)|free\s+trial|stripe\s+billing|sso|saml|oauth|2fa|mfa|role-?based\s+access(?:\s+control)?|rbac|usage\s+(?:limits?|quotas?)|rate\s+limit(?:ing)?|data\s+retention|audit\s+logs?|webhooks?|99\.9%\s+uptime|sla)\b/gi;
+const BRANDING_DELIVERABLE_RE =
+  /\b(brand\s+identity|visual\s+identity|brand\s+guidelines?|brand\s+book|style\s+guide|logo\s+variations?|primary\s+and\s+secondary\s+logos?|wordmark|logomark|colou?r\s+palette|typography\s+(?:system|pairing)?|social\s+media\s+(?:assets|templates|kit)|print\s+and\s+digital\s+formats?|cmyk|vector\s+(?:files?|formats?)|source\s+files?|svg\s+and\s+(?:ai|eps|pdf)|ip\s+ownership|commercial\s+rights|target\s+audience)\b/gi;
 
 interface MissingTemplate {
   key: string;
@@ -345,6 +351,125 @@ export class RequirementAnalyzer {
       });
     }
 
+    // 3. Conflicting role permissions (e.g. "Staff should be able to ... delete products" vs "only administrator should have permission to delete products")
+    const staffCanDeleteMatch = originalRequest.match(
+      /\b(?:staff|employees?)\s+(?:should\s+be\s+able\s+to|can|must)\s+[^.!?\n]*\b(delete\s+products?|manage\s+employee\s+accounts?|delete\s+[\w\s]{2,25})/i
+    );
+    const onlyAdminMatch = originalRequest.match(
+      /\bonly\s+(?:the\s+)?(?:admin|administrator)s?\s+(?:should\s+have\s+permission\s+to|can|may|should\s+be\s+able\s+to)\s+([^.!?\n]+)/i
+    );
+    if (staffCanDeleteMatch && onlyAdminMatch) {
+      const actionA = staffCanDeleteMatch[1].trim().toLowerCase();
+      const actionB = onlyAdminMatch[1].trim().toLowerCase();
+      if (actionA.includes('delete') && actionB.includes('delete')) {
+        const vA = QuoteVerifier.verify(originalRequest, staffCanDeleteMatch[0], preNorm);
+        const vB = QuoteVerifier.verify(originalRequest, onlyAdminMatch[0], preNorm);
+        contradictions.push({
+          id: makeId('conf_'),
+          conflictKey: 'permission_delete',
+          title: 'Conflicting deletion permission',
+          description: `Request states both "${staffCanDeleteMatch[0].trim()}" and "${onlyAdminMatch[0].trim()}".`,
+          statementA: staffCanDeleteMatch[0].trim(),
+          quoteA: staffCanDeleteMatch[0].trim(),
+          startOffsetA: vA.startOffset,
+          endOffsetA: vA.endOffset,
+          verificationStatusA: vA.verificationStatus,
+          statementB: onlyAdminMatch[0].trim(),
+          quoteB: onlyAdminMatch[0].trim(),
+          startOffsetB: vB.startOffset,
+          endOffsetB: vB.endOffset,
+          verificationStatusB: vB.verificationStatus,
+          status: 'CONFLICT',
+          resolved: false,
+          suggestedQuestion: 'Who should have permission to delete products: staff and administrators, or administrators only?',
+        });
+      }
+    }
+
+    // 4. Conflicting or ambiguous timeline preference vs deadline (e.g. "ready within 30 days, but I would prefer delivery within 20 days")
+    const deadlineDaysMatch = originalRequest.match(
+      /\b(?:ready|completed|delivered)\s+within\s+(\d+)\s+days\b/i
+    );
+    const preferDaysMatch = originalRequest.match(
+      /\bprefer(?:\s+delivery)?\s+within\s+(\d+)\s+days\b/i
+    );
+    if (deadlineDaysMatch && preferDaysMatch && deadlineDaysMatch[1] !== preferDaysMatch[1]) {
+      const vA = QuoteVerifier.verify(originalRequest, deadlineDaysMatch[0], preNorm);
+      const vB = QuoteVerifier.verify(originalRequest, preferDaysMatch[0], preNorm);
+      contradictions.push({
+        id: makeId('conf_'),
+        conflictKey: 'timeline',
+        title: 'Preferred timeline vs. maximum deadline',
+        description: `Request mentions a maximum deadline of "${deadlineDaysMatch[0]}" alongside a preference for "${preferDaysMatch[0]}".`,
+        statementA: `Maximum deadline: ${deadlineDaysMatch[1]} days`,
+        quoteA: deadlineDaysMatch[0],
+        startOffsetA: vA.startOffset,
+        endOffsetA: vA.endOffset,
+        verificationStatusA: vA.verificationStatus,
+        statementB: `Preferred timeline: ${preferDaysMatch[1]} days`,
+        quoteB: preferDaysMatch[0],
+        startOffsetB: vB.startOffset,
+        endOffsetB: vB.endOffset,
+        verificationStatusB: vB.verificationStatus,
+        status: 'CONFLICT',
+        resolved: false,
+        suggestedQuestion: `Is ${deadlineDaysMatch[1]} days the firm deadline, or is ${preferDaysMatch[1]} days required?`,
+      });
+    }
+
+    // 5. SaaS pricing/tenancy contradictions & Branding logo/style contradictions
+    const freeForeverMatch = originalRequest.match(/\b(completely\s+free|free\s+forever|no\s+paid\s+plans)\b/i);
+    const paidPlanMatch = originalRequest.match(/\b(paid\s+subscriptions?|monthly\s+fee|paid\s+tiers?|charge\s+per\s+seat)\b/i);
+    if (freeForeverMatch && paidPlanMatch) {
+      const vA = QuoteVerifier.verify(originalRequest, freeForeverMatch[0], preNorm);
+      const vB = QuoteVerifier.verify(originalRequest, paidPlanMatch[0], preNorm);
+      contradictions.push({
+        id: makeId('conf_'),
+        conflictKey: 'pricing_model',
+        title: 'Conflicting pricing model',
+        description: `Request mentions both "${freeForeverMatch[0]}" and "${paidPlanMatch[0]}".`,
+        statementA: freeForeverMatch[0],
+        quoteA: freeForeverMatch[0],
+        startOffsetA: vA.startOffset,
+        endOffsetA: vA.endOffset,
+        verificationStatusA: vA.verificationStatus,
+        statementB: paidPlanMatch[0],
+        quoteB: paidPlanMatch[0],
+        startOffsetB: vB.startOffset,
+        endOffsetB: vB.endOffset,
+        verificationStatusB: vB.verificationStatus,
+        status: 'CONFLICT',
+        resolved: false,
+        suggestedQuestion: 'Should the SaaS product be completely free, or include paid subscription tiers?',
+      });
+    }
+
+    const keepLogoMatch = originalRequest.match(/\b(keep\s+(?:our\s+)?existing\s+logo|do\s+not\s+change\s+(?:the\s+)?logo)\b/i);
+    const newLogoMatch = originalRequest.match(/\b(create\s+a?\s*new\s+logo|redesign\s+(?:the\s+)?logo|new\s+logo\s+from\s+scratch)\b/i);
+    if (keepLogoMatch && newLogoMatch) {
+      const vA = QuoteVerifier.verify(originalRequest, keepLogoMatch[0], preNorm);
+      const vB = QuoteVerifier.verify(originalRequest, newLogoMatch[0], preNorm);
+      contradictions.push({
+        id: makeId('conf_'),
+        conflictKey: 'logo_scope',
+        title: 'Conflicting logo scope',
+        description: `Request states both "${keepLogoMatch[0]}" and "${newLogoMatch[0]}".`,
+        statementA: keepLogoMatch[0],
+        quoteA: keepLogoMatch[0],
+        startOffsetA: vA.startOffset,
+        endOffsetA: vA.endOffset,
+        verificationStatusA: vA.verificationStatus,
+        statementB: newLogoMatch[0],
+        quoteB: newLogoMatch[0],
+        startOffsetB: vB.startOffset,
+        endOffsetB: vB.endOffset,
+        verificationStatusB: vB.verificationStatus,
+        status: 'CONFLICT',
+        resolved: false,
+        suggestedQuestion: 'Should we keep the existing logo untouched or design a new logo?',
+      });
+    }
+
     return contradictions;
   }
 
@@ -365,9 +490,16 @@ export class RequirementAnalyzer {
     const aiResult = await GeminiService.extractRequirements(originalRequest, projectType);
     const preNorm = QuoteVerifier.normalize(originalRequest);
 
+    const pendingDecisions = PendingDecisionExtractor.extract(
+      originalRequest,
+      aiResult.pendingDecisions ?? [],
+      preNorm
+    );
+
     const confirmed: ConfirmedRequirement[] = [];
     const seenConfirmed = new Set<string>();
     for (const item of aiResult.confirmed) {
+      if (PendingDecisionExtractor.isUndecidedStatement(item.quote)) continue;
       const key = `${item.title.toLowerCase()}:${QuoteVerifier.normalize(item.quote)}`;
       if (seenConfirmed.has(key)) continue;
       seenConfirmed.add(key);
@@ -413,14 +545,6 @@ export class RequirementAnalyzer {
         templateKey: item.templateKey,
       });
     }
-
-    const missing = MissingDetector.detect(
-      originalRequest,
-      projectType,
-      confirmed,
-      unclear,
-      aiResult.missing
-    );
 
     const contradictions: ContradictionItem[] = [];
     const seenConflictKeys = new Set<string>();
@@ -468,16 +592,42 @@ export class RequirementAnalyzer {
       }
     }
 
-    // Do not mark either conflicting page count as Confirmed until the conflict is resolved
-    const filteredConfirmed = seenConflictKeys.has('pageCount')
-      ? confirmed.filter(
-          (c) =>
-            c.templateKey !== 'page_count' &&
-            !/\b\d+\s*-?\s*pages?\b/i.test(c.title)
-        )
-      : confirmed;
+    const coverage = RequirementCoverageVerifier.verifyAndRecover(
+      originalRequest,
+      confirmed,
+      unclear,
+      pendingDecisions,
+      contradictions,
+      preNorm
+    );
 
-    return { confirmed: filteredConfirmed, unclear, missing, contradictions };
+    const missing = MissingDetector.detect(
+      originalRequest,
+      projectType,
+      coverage.confirmed,
+      unclear,
+      aiResult.missing,
+      pendingDecisions
+    );
+
+    // Do not mark conflicting page counts or conflicting deletion permissions as Confirmed until resolved
+    const filteredConfirmed = coverage.confirmed.filter((c) => {
+      if (
+        seenConflictKeys.has('pageCount') &&
+        (c.templateKey === 'page_count' || /\b\d+\s*-?\s*pages?\b/i.test(c.title))
+      ) {
+        return false;
+      }
+      if (
+        seenConflictKeys.has('permission_delete') &&
+        /\bdelete\s+products?\b/i.test(`${c.title} ${c.description}`)
+      ) {
+        return false;
+      }
+      return true;
+    });
+
+    return { confirmed: filteredConfirmed, unclear, missing, contradictions, pendingDecisions };
   }
 
   static analyze(rawRequest: string, projectType: ProjectType): RequirementCollection {
@@ -567,40 +717,47 @@ export class RequirementAnalyzer {
       const sentence = rawSentence.trim();
       if (!sentence) continue;
 
-      // 1. Project deliverable & page count
-      const pageMatch = sentence.match(PAGE_COUNT_WEBSITE_RE);
-      if (pageMatch) {
-        addConfirmed(
-          `${pageMatch[1]}-page website`,
-          `Client explicitly requested a ${pageMatch[0].trim()}.`,
-          'deliverable',
-          pageMatch[0],
-          'page_count'
+      const isExcludedClause =
+        /\b(?:do\s+not|don['’]?t|does\s+not|doesn['’]?t|no|without|exclude|not)\s+(?:need|want|include|require)\b/i.test(
+          sentence
         );
-        coveredKeys.add('purpose');
-        coveredKeys.add('deliverables');
-      } else {
-        const webMatch = sentence.match(WEBSITE_FOR_RE);
-        if (webMatch) {
+
+      // 1. Project deliverable & page count
+      if (!isExcludedClause) {
+        const pageMatch = sentence.match(PAGE_COUNT_WEBSITE_RE);
+        if (pageMatch) {
           addConfirmed(
-            capitalizeFirst(webMatch[0].trim()),
-            `Client requested: ${webMatch[0].trim()}.`,
+            `${pageMatch[1]}-page website`,
+            `Client explicitly requested a ${pageMatch[0].trim()}.`,
             'deliverable',
-            webMatch[0],
-            'purpose'
+            pageMatch[0],
+            'page_count'
           );
+          coveredKeys.add('purpose');
           coveredKeys.add('deliverables');
         } else {
-          const genMatch = sentence.match(GENERAL_PROJECT_RE);
-          if (genMatch) {
+          const webMatch = sentence.match(WEBSITE_FOR_RE);
+          if (webMatch) {
             addConfirmed(
-              capitalizeFirst(genMatch[0].trim()),
-              `Client requested: ${genMatch[0].trim()}.`,
+              capitalizeFirst(webMatch[0].trim()),
+              `Client requested: ${webMatch[0].trim()}.`,
               'deliverable',
-              genMatch[0],
-              'deliverables'
+              webMatch[0],
+              'purpose'
             );
-            coveredKeys.add('purpose');
+            coveredKeys.add('deliverables');
+          } else {
+            const genMatch = sentence.match(GENERAL_PROJECT_RE);
+            if (genMatch) {
+              addConfirmed(
+                capitalizeFirst(genMatch[0].trim()),
+                `Client requested: ${genMatch[0].trim()}.`,
+                'deliverable',
+                genMatch[0],
+                'deliverables'
+              );
+              coveredKeys.add('purpose');
+            }
           }
         }
       }
@@ -681,7 +838,7 @@ export class RequirementAnalyzer {
 
       // 7. Explicit full date vs relative deadline
       const fullDateMatch = sentence.match(EXPLICIT_FULL_DATE_RE);
-      if (fullDateMatch && !/\bbefore\b/i.test(sentence)) {
+      if (fullDateMatch) {
         addConfirmed(
           `Target date: ${fullDateMatch[1]}`,
           `Client specified exact date ${fullDateMatch[1]}.`,
@@ -760,8 +917,8 @@ export class RequirementAnalyzer {
         );
       }
 
-      // 11. Domain/hosting, integrations, revisions, approvals
-      const domMatch = sentence.match(DOMAIN_HOSTING_RE);
+      // 11. Domain/hosting, integrations, revisions, approvals (skip negated exclusion clauses)
+      const domMatch = !isExcludedClause ? sentence.match(DOMAIN_HOSTING_RE) : null;
       if (domMatch) {
         addConfirmed(
           `Domain / Hosting (${domMatch[1]})`,
@@ -801,6 +958,77 @@ export class RequirementAnalyzer {
           'approver'
         );
       }
+
+      // 11b. SaaS & Branding domain-specific signals
+      if (projectType === 'saas' || projectType === 'software' || projectType === 'general') {
+        SAAS_FEATURE_RE.lastIndex = 0;
+        let saasMatch: RegExpExecArray | null;
+        while ((saasMatch = SAAS_FEATURE_RE.exec(sentence)) !== null) {
+          const phrase = saasMatch[1].trim();
+          const lowerP = phrase.toLowerCase();
+          const tplKey = /multi-?tenant/.test(lowerP)
+            ? 'multi_tenancy'
+            : /subscription|free\s+trial/.test(lowerP)
+              ? 'subscription_plans'
+              : /stripe\s+billing/.test(lowerP)
+                ? 'billing_payment'
+                : /sso|saml|oauth|2fa|mfa/.test(lowerP)
+                  ? 'auth_sso'
+                  : /role|rbac/.test(lowerP)
+                    ? 'auth_roles'
+                    : /usage|rate\s+limit|quota/.test(lowerP)
+                      ? 'usage_limits'
+                      : /retention/.test(lowerP)
+                        ? 'data_retention'
+                        : /uptime|sla/.test(lowerP)
+                          ? 'availability_uptime'
+                          : /audit/.test(lowerP)
+                            ? 'security_access'
+                            : 'integrations';
+          addConfirmed(
+            capitalizeFirst(phrase),
+            `Client specified ${phrase}.`,
+            'functionality',
+            phrase,
+            tplKey
+          );
+        }
+      }
+
+      if (projectType === 'branding' || projectType === 'uiux' || projectType === 'general') {
+        BRANDING_DELIVERABLE_RE.lastIndex = 0;
+        let brandMatch: RegExpExecArray | null;
+        while ((brandMatch = BRANDING_DELIVERABLE_RE.exec(sentence)) !== null) {
+          const phrase = brandMatch[1].trim();
+          const lowerP = phrase.toLowerCase();
+          const tplKey = /logo|wordmark|logomark/.test(lowerP)
+            ? 'logo_deliverables'
+            : /colou?r/.test(lowerP)
+              ? 'color_palette'
+              : /typography/.test(lowerP)
+                ? 'typography'
+                : /guideline|book|style\s+guide/.test(lowerP)
+                  ? 'brand_guidelines'
+                  : /social/.test(lowerP)
+                    ? 'social_media_assets'
+                    : /print|digital|cmyk/.test(lowerP)
+                      ? 'print_digital_formats'
+                      : /vector|source|svg/.test(lowerP)
+                        ? 'final_source_files'
+                        : /ip|rights/.test(lowerP)
+                          ? 'usage_rights'
+                          : /audience/.test(lowerP)
+                            ? 'target_audience'
+                            : 'purpose';
+          addConfirmed(
+            capitalizeFirst(phrase),
+            `Client requested ${phrase}.`,
+            'deliverable',
+            phrase,
+            tplKey
+          );
+        }
+      }
     }
 
     // 12. Contradictory instructions check (O(1) over extracted flags)
@@ -820,10 +1048,36 @@ export class RequirementAnalyzer {
       );
     }
 
-    // 13. Missing requirements via configurable MissingDetector
-    const missing = MissingDetector.detect(originalRequest, projectType, confirmed, unclear);
+    // 13. Pending decisions, coverage verification, missing requirements & contradictions
+    const pendingDecisions = PendingDecisionExtractor.extract(
+      originalRequest,
+      [],
+      normalizedOriginal
+    );
     const contradictions = this.detectContradictions(originalRequest, normalizedOriginal);
+    const coverage = RequirementCoverageVerifier.verifyAndRecover(
+      originalRequest,
+      confirmed,
+      unclear,
+      pendingDecisions,
+      contradictions,
+      normalizedOriginal
+    );
+    const missing = MissingDetector.detect(
+      originalRequest,
+      projectType,
+      coverage.confirmed,
+      unclear,
+      [],
+      pendingDecisions
+    );
 
-    return { confirmed, unclear, missing, contradictions };
+    return {
+      confirmed: coverage.confirmed,
+      unclear,
+      missing,
+      contradictions,
+      pendingDecisions,
+    };
   }
 }

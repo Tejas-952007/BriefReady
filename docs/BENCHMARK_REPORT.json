@@ -1,0 +1,310 @@
+{
+  "mode": "DETERMINISTIC",
+  "generatedAt": "2026-12-28T13:00:43.765Z",
+  "totalCases": 48,
+  "passedCases": 48,
+  "failedCasesCount": 0,
+  "totalLatencyMs": 82.7551,
+  "avgLatencyMs": 1.7240645833333332,
+  "aggregate": {
+    "extraction": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "tp": 53,
+      "fp": 0,
+      "fn": 0
+    },
+    "contradiction": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "tp": 9,
+      "fp": 0,
+      "fn": 0
+    },
+    "pending": {
+      "precision": 1,
+      "recall": 1,
+      "f1": 1,
+      "tp": 19,
+      "fp": 0,
+      "fn": 0
+    },
+    "quoteAccuracy": 1,
+    "missingCoverage": 1,
+    "falseMissingRate": 0
+  },
+  "perDomain": [
+    {
+      "projectType": "website",
+      "cases": 9,
+      "passedCases": 9,
+      "extraction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "contradiction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0
+      },
+      "pending": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "quoteAccuracy": 1,
+      "missingCoverage": 1,
+      "falseMissingRate": 0,
+      "avgLatencyMs": 4.171322222222221
+    },
+    {
+      "projectType": "ecommerce",
+      "cases": 8,
+      "passedCases": 8,
+      "extraction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "contradiction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0
+      },
+      "pending": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "quoteAccuracy": 1,
+      "missingCoverage": 1,
+      "falseMissingRate": 0,
+      "avgLatencyMs": 2.188425
+    },
+    {
+      "projectType": "mobile",
+      "cases": 6,
+      "passedCases": 6,
+      "extraction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 4,
+        "fp": 0,
+        "fn": 0
+      },
+      "contradiction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "pending": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0
+      },
+      "quoteAccuracy": 1,
+      "missingCoverage": 1,
+      "falseMissingRate": 0,
+      "avgLatencyMs": 0.6057833333333335
+    },
+    {
+      "projectType": "uiux",
+      "cases": 5,
+      "passedCases": 5,
+      "extraction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "contradiction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0
+      },
+      "pending": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "quoteAccuracy": 1,
+      "missingCoverage": 1,
+      "falseMissingRate": 0,
+      "avgLatencyMs": 0.9410400000000003
+    },
+    {
+      "projectType": "software",
+      "cases": 8,
+      "passedCases": 8,
+      "extraction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 15,
+        "fp": 0,
+        "fn": 0
+      },
+      "contradiction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "pending": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 3,
+        "fp": 0,
+        "fn": 0
+      },
+      "quoteAccuracy": 1,
+      "missingCoverage": 1,
+      "falseMissingRate": 0,
+      "avgLatencyMs": 0.7531625
+    },
+    {
+      "projectType": "general",
+      "cases": 4,
+      "passedCases": 4,
+      "extraction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "contradiction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0
+      },
+      "pending": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 2,
+        "fp": 0,
+        "fn": 0
+      },
+      "quoteAccuracy": 1,
+      "missingCoverage": 1,
+      "falseMissingRate": 0,
+      "avgLatencyMs": 0.838025
+    },
+    {
+      "projectType": "saas",
+      "cases": 4,
+      "passedCases": 4,
+      "extraction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 7,
+        "fp": 0,
+        "fn": 0
+      },
+      "contradiction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "pending": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "quoteAccuracy": 1,
+      "missingCoverage": 1,
+      "falseMissingRate": 0,
+      "avgLatencyMs": 1.0324499999999999
+    },
+    {
+      "projectType": "branding",
+      "cases": 4,
+      "passedCases": 4,
+      "extraction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 6,
+        "fp": 0,
+        "fn": 0
+      },
+      "contradiction": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 1,
+        "fp": 0,
+        "fn": 0
+      },
+      "pending": {
+        "precision": 1,
+        "recall": 1,
+        "f1": 1,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0
+      },
+      "quoteAccuracy": 1,
+      "missingCoverage": 1,
+      "falseMissingRate": 0,
+      "avgLatencyMs": 0.537125
+    }
+  ],
+  "failedCases": [],
+  "knownLimitations": [
+    "Results reflect a curated ground-truth dataset and do not prove 100% real-world accuracy on arbitrary unseen client messages.",
+    "Deterministic benchmark evaluates RequirementAnalyzer.analyze() without external LLM inference; AI-assisted mode requires a live GEMINI_API_KEY and introduces non-deterministic variance.",
+    "Extraction precision penalizes explicit forbiddenInferred violations and spurious extractions on zero-confirmed cases rather than exhaustive token-level labeling."
+  ]
+}
