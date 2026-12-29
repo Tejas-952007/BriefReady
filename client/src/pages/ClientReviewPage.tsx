@@ -201,7 +201,9 @@ export const ClientReviewPage: React.FC = () => {
                   <p style={{ margin: 0 }}>All questions have been resolved.</p>
                 ) : (
                   data.questions.map((q) => {
-                    const existingResp = data.clientResponses.find((r) => r.questionId === q.id);
+                    const existingResp = [...data.clientResponses]
+                      .reverse()
+                      .find((r) => r.questionId === q.id);
                     return (
                       <div
                         key={q.id}
@@ -242,7 +244,28 @@ export const ClientReviewPage: React.FC = () => {
 
                         {existingResp && existingResp.status === 'PENDING_REVIEW' && (
                           <div style={{ background: '#FFC53D', border: '1px solid #111', padding: '6px 10px', fontSize: 14 }}>
-                            <strong>Submitted (awaiting owner approval):</strong> “{existingResp.answer}”
+                            <span
+                              className="br-badge"
+                              style={{ background: '#fff', border: '1px solid #111', padding: '1px 6px', marginRight: 8 }}
+                            >
+                              Awaiting Review
+                            </span>
+                            “{existingResp.answer}”
+                          </div>
+                        )}
+
+                        {existingResp && existingResp.status === 'REJECTED' && (
+                          <div style={{ background: '#FF8B7B', border: '1px solid #111', padding: '6px 10px', fontSize: 14 }}>
+                            <span
+                              className="br-badge"
+                              style={{ background: '#fff', border: '1px solid #111', padding: '1px 6px', marginRight: 8 }}
+                            >
+                              Declined
+                            </span>
+                            <span>Please submit a revised answer below.</span>
+                            <span style={{ display: 'block', marginTop: 4 }}>
+                              Previous answer: “{existingResp.answer}”
+                            </span>
                           </div>
                         )}
 

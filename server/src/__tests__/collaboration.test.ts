@@ -179,4 +179,68 @@ describe('Round 3 — Client Collaboration Workflow (Gemini-Independent)', () =>
       });
     expect(revokedPost.status).toBe(410);
   });
+
+  it('exposes Declined status to client, allows revised answer back to PENDING_REVIEW without duplicates, and lets owner review it', async () => {
+    vi.spyOn(GeminiService, 'isConfigured').mockReturnValue(false);
+    const doc = await seedAnalysisDirectly();
+    const analysisId = String(doc._id);
+    const targetQ = doc.questions[0];
+
+    const shareRes = await request(app).post(`/api/analyses/${analysisId}/share`).send({});
+    expect(shareRes.status).toBe(200);
+    const token = shareRes.body.shareToken as string;
+
+    // 1. Client submits initial answer
+    const initialSubmit = await request(app)
+      .post(`/api/analyses/share/${token}/respond`)
+      .send({
+        responderName: 'Client',
+        answers: [{ questionId: targetQ.id, answer: 'Maybe around $500' }],
+      });
+    expect(initialSubmit.status).toBe(201);
+    const firstRespId = initialSubmit.body.clientResponses[0].id as string;
+
+    // 2. Owner declines it
+    const rejectRes = await request(app)
+      .post(`/api/analyses/${analysisId}/responses/${firstRespId}/reject`)
+      .send({});
+    expect(rejectRes.status).toBe(200);
+    expect(rejectRes.body.clientResponses[0].status).toBe('REJECTED');
+
+    // 3. Client public review still shows the question, REJECTED status, and previous answer
+    const publicAfterReject = await request(app).get(`/api/analyses/share/${token}`);
+    expect(publicAfterReject.status).toBe(200);
+    const qPublic = publicAfterReject.body.questions.find((q: { id: string }) => q.id === targetQ.id);
+    expect(qPublic.answered).toBe(false);
+    expect(publicAfterReject.body.clientResponses).toHaveLength(1);
+    expect(publicAfterReject.body.clientResponses[0]).toMatchObject({
+      id: firstRespId,
+      questionId: targetQ.id,
+      answer: 'Maybe around $500',
+      status: 'REJECTED',
+    });
+
+    // 4. Client submits a revised answer -> updates existing response to PENDING_REVIEW (no duplicate)
+    const revisedSubmit = await request(app)
+      .post(`/api/analyses/share/${token}/respond`)
+      .send({
+        responderName: 'Client',
+        answers: [{ questionId: targetQ.id, answer: 'Confirmed budget is $2,500' }],
+      });
+    expect(revisedSubmit.status).toBe(201);
+    expect(revisedSubmit.body.clientResponses).toHaveLength(1);
+    expect(revisedSubmit.body.clientResponses[0]).toMatchObject({
+      id: firstRespId,
+      questionId: targetQ.id,
+      answer: 'Confirmed budget is $2,500',
+      status: 'PENDING_REVIEW',
+    });
+
+    // 5. Owner can accept the revised answer
+    const acceptRevised = await request(app)
+      .post(`/api/analyses/${analysisId}/responses/${firstRespId}/accept`)
+      .send({});
+    expect(acceptRevised.status).toBe(200);
+    expect(acceptRevised.body.clientResponses[0].status).toBe('ACCEPTED');
+  });
 });
