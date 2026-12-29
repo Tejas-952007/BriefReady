@@ -240,7 +240,14 @@ export const ResultsPage: React.FC = () => {
             className="br-btn-secondary"
             onClick={() => navigate('/brief')}
           >
-            Create brief
+            View brief
+          </button>
+          <button
+            type="button"
+            className="br-btn-secondary"
+            onClick={() => navigate('/checklist')}
+          >
+            View checklist
           </button>
           <button
             type="button"
@@ -391,7 +398,7 @@ export const ResultsPage: React.FC = () => {
               alignItems: 'center',
             }}
           >
-            <span>? Unclear ({unclear.length})</span>
+            <span>? Unclear ({unclear.length}) — needs clarification</span>
             <span>{openSections.unclear ? '▾' : '▸'}</span>
           </button>
           {openSections.unclear &&
@@ -466,7 +473,7 @@ export const ResultsPage: React.FC = () => {
               alignItems: 'center',
             }}
           >
-            <span>! Missing ({missing.length})</span>
+            <span>! Missing ({missing.length}) — not mentioned</span>
             <span>{openSections.missing ? '▾' : '▸'}</span>
           </button>
           {openSections.missing &&
@@ -522,7 +529,7 @@ export const ResultsPage: React.FC = () => {
               alignItems: 'center',
             }}
           >
-            <span>✓ Confirmed ({confirmed.length})</span>
+            <span>✓ Confirmed ({confirmed.length}) — backed by quote</span>
             <span>{openSections.confirmed ? '▾' : '▸'}</span>
           </button>
           {openSections.confirmed &&

@@ -216,7 +216,7 @@ export const AnalyzePage: React.FC = () => {
                 onClick={() => void handleAnalyze()}
                 disabled={isAnalyzing}
               >
-                {isAnalyzing ? 'Analyzing…' : 'Analyze request'}
+                {isAnalyzing ? 'Analyzing & verifying quotes…' : 'Analyze request'}
               </button>
             </div>
           </div>

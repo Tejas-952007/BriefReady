@@ -24,6 +24,14 @@ export const LandingPage: React.FC = () => {
             <a href="#how">How it works</a>
             <a href="#evidence">Evidence rule</a>
             <span>No account needed</span>
+            <button
+              type="button"
+              className="br-btn-secondary"
+              style={{ minHeight: 38, padding: '0 14px', background: '#FFD23F' }}
+              onClick={() => navigate('/analyze')}
+            >
+              Start analysis →
+            </button>
           </span>
         </nav>
 
@@ -36,9 +44,19 @@ export const LandingPage: React.FC = () => {
               Don’t guess what the client meant. Quote it, or ask.
             </h1>
             <p style={{ margin: 0, fontSize: 20 }}>
-              BriefReady turns a messy client message into a project brief: what’s confirmed,
-              what’s unclear and what’s missing.
+              BriefReady turns a messy client message into a quote-verified project brief: what’s
+              confirmed, what’s unclear, and what’s missing.
             </p>
+            <div
+              className="br-badge"
+              style={{
+                background: '#fff',
+                border: '2px solid #111',
+                padding: '6px 12px',
+              }}
+            >
+              1. Paste request → 2. Verify quotes → 3. Share brief &amp; resolve questions
+            </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap', width: '100%' }}>
               <button
                 type="button"

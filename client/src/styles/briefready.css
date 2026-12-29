@@ -788,3 +788,14 @@ button:disabled {
   max-width: min(420px, 80vw);
   object-fit: contain;
 }
+
+/* Mobile overflow & wrapping safety */
+.workspace-shell,
+.landing-shell {
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.br-card {
+  overflow-wrap: anywhere;
+}
