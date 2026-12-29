@@ -4,7 +4,7 @@ import { WorkspaceLayout } from '../components/WorkspaceLayout';
 import { useAnalysisStore } from '../store/useAnalysisStore';
 import type { ClientQuestion, QuestionPriority } from '../types/analysis';
 import { copyToClipboard } from '../utils/clipboard';
-import { buildClientOutreachMessage, buildMailtoUrl } from '../utils/outreach';
+import { buildClientOutreachMessage, buildMailtoUrl, buildWhatsAppUrl } from '../utils/outreach';
 
 export const QuestionsPage: React.FC = () => {
   const {
@@ -30,6 +30,13 @@ export const QuestionsPage: React.FC = () => {
     body: string;
     shareUrl: string | null;
     recipient: string;
+  } | null>(null);
+  const [whatsappModal, setWhatsappModal] = useState<{
+    message: string;
+    url: string;
+    shareUrl: string | null;
+    clipboardOk: boolean;
+    popupBlocked: boolean;
   } | null>(null);
 
   const { critical, important, optional } = useMemo(() => {
@@ -132,14 +139,107 @@ export const QuestionsPage: React.FC = () => {
   };
 
   const handleSendWhatsApp = async () => {
-    const shareUrl = await ensureShareUrl();
-    const msg = getOutreach(shareUrl);
-    if (!msg) {
+    const ordered = [...critical, ...important, ...optional];
+    if (ordered.length === 0) {
       showToast('No questions to send.', 'info');
       return;
     }
-    const url = `https://wa.me/?text=${encodeURIComponent(msg.body)}`;
-    window.open(url, '_blank', 'noopener,noreferrer');
+
+    const hasActiveShare = Boolean(analysis.shareToken && !analysis.shareRevoked);
+    let shareUrl: string | null = hasActiveShare
+      ? `${window.location.origin}/share/${analysis.shareToken}`
+      : null;
+
+    let popup: Window | null = null;
+    if (hasActiveShare) {
+      const msg = getOutreach(shareUrl);
+      if (!msg) {
+        showToast('No questions to send.', 'info');
+        return;
+      }
+      const url = buildWhatsAppUrl(msg.body);
+      popup = window.open(url, '_blank');
+      if (popup) popup.opener = null;
+
+      const clipRes = await copyToClipboard(msg.body);
+      const popupBlocked = !popup || popup.closed;
+      if (clipRes.ok && !popupBlocked) {
+        showToast('Message copied! WhatsApp is opening — paste the message and send it.', 'success');
+        return;
+      }
+      if (clipRes.ok) {
+        showToast('Message copied! Use Open WhatsApp below if your browser blocked the popup.', 'info');
+      } else {
+        showToast(
+          popupBlocked
+            ? 'Copy permission was denied and the popup was blocked. Use the buttons below.'
+            : 'WhatsApp is opening, but automatic copy failed. Use Copy message below.',
+          'info'
+        );
+      }
+      setWhatsappModal({
+        message: msg.body,
+        url,
+        shareUrl,
+        clipboardOk: clipRes.ok,
+        popupBlocked,
+      });
+      return;
+    }
+
+    // Open a blank tab synchronously during the user click so async share-link creation is not blocked.
+    popup = window.open('', '_blank');
+    if (popup) popup.opener = null;
+
+    shareUrl = await ensureShareUrl();
+    if (!shareUrl) {
+      if (popup && !popup.closed) popup.close();
+      showToast('Could not generate a client review link. Please try again.', 'error');
+      return;
+    }
+
+    const msg = getOutreach(shareUrl);
+    if (!msg) {
+      if (popup && !popup.closed) popup.close();
+      showToast('No questions to send.', 'info');
+      return;
+    }
+
+    const url = buildWhatsAppUrl(msg.body);
+    const clipRes = await copyToClipboard(msg.body);
+
+    let popupBlocked = !popup || popup.closed;
+    if (!popupBlocked && popup) {
+      try {
+        popup.location.href = url;
+      } catch {
+        popupBlocked = true;
+      }
+    }
+
+    if (clipRes.ok && !popupBlocked) {
+      showToast('Message copied! WhatsApp is opening — paste the message and send it.', 'success');
+      return;
+    }
+
+    if (clipRes.ok) {
+      showToast('Message copied! Use Open WhatsApp below if your browser blocked the popup.', 'info');
+    } else {
+      showToast(
+        popupBlocked
+          ? 'Copy permission was denied and the popup was blocked. Use the buttons below.'
+          : 'WhatsApp is opening, but automatic copy failed. Use Copy message below.',
+        'info'
+      );
+    }
+
+    setWhatsappModal({
+      message: msg.body,
+      url,
+      shareUrl,
+      clipboardOk: clipRes.ok,
+      popupBlocked,
+    });
   };
 
   const openEdit = (q: ClientQuestion) => {
@@ -599,6 +699,79 @@ export const QuestionsPage: React.FC = () => {
                   type="button"
                   className="br-btn-secondary"
                   onClick={() => setEmailModal(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
+        </div>
+      )}
+      {whatsappModal && (
+        <div className="br-modal-backdrop" role="dialog" aria-modal="true" aria-label="WhatsApp client outreach">
+          <div className="br-modal">
+            <h2 style={{ margin: 0, fontSize: 22 }}>Share via WhatsApp</h2>
+            <p style={{ margin: 0, fontSize: 14, color: '#333' }}>
+              {whatsappModal.popupBlocked && !whatsappModal.clipboardOk
+                ? 'Your browser blocked the popup and clipboard access was unavailable. Copy the message below and click Open WhatsApp.'
+                : whatsappModal.popupBlocked
+                ? 'Your message was copied to the clipboard, but your browser blocked the WhatsApp popup. Click Open WhatsApp below to continue.'
+                : 'WhatsApp was asked to open with your message, but automatic clipboard copy was unavailable. You can copy the message below.'}
+            </p>
+            <label>
+              <strong>Prepared WhatsApp message</strong>
+              <textarea
+                className="br-textarea"
+                rows={8}
+                readOnly
+                value={whatsappModal.message}
+              />
+            </label>
+            <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="br-btn-secondary"
+                  onClick={async () => {
+                    const res = await copyToClipboard(whatsappModal.message);
+                    if (res.ok) {
+                      setWhatsappModal((prev) => (prev ? { ...prev, clipboardOk: true } : null));
+                      showToast('WhatsApp message copied.', 'success');
+                    } else {
+                      showToast(res.error || 'Copy failed.', 'error');
+                    }
+                  }}
+                >
+                  Copy message
+                </button>
+                {whatsappModal.shareUrl && (
+                  <button
+                    type="button"
+                    className="br-btn-secondary"
+                    onClick={async () => {
+                      const res = await copyToClipboard(whatsappModal.shareUrl!);
+                      if (res.ok) showToast('Review link copied.', 'success');
+                      else showToast(res.error || 'Copy failed.', 'error');
+                    }}
+                  >
+                    Copy review link
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <a
+                  className="br-btn-primary"
+                  style={{ minHeight: 44, padding: '0 16px', fontSize: 15 }}
+                  href={whatsappModal.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  Open WhatsApp
+                </a>
+                <button
+                  type="button"
+                  className="br-btn-secondary"
+                  onClick={() => setWhatsappModal(null)}
                 >
                   Close
                 </button>

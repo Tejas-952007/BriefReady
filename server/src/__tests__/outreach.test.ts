@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   buildClientOutreachMessage,
   buildMailtoUrl,
+  buildWhatsAppUrl,
 } from '../../../client/src/utils/outreach.js';
 
 describe('Email & Client Outreach Helper', () => {
@@ -43,5 +44,10 @@ describe('Email & Client Outreach Helper', () => {
       body: msg!.body,
     });
     expect(withRecipientUrl.startsWith('mailto:client%40bakery.com?subject=')).toBe(true);
+
+    const whatsappUrl = buildWhatsAppUrl(msg!.body);
+    expect(whatsappUrl.startsWith('https://wa.me/?text=')).toBe(true);
+    expect(whatsappUrl).toContain(encodeURIComponent('https://brief-ready.vercel.app/share/abc_123?ref=email'));
+    expect(whatsappUrl).toContain(encodeURIComponent('What is your budget & target launch date?'));
   });
 });

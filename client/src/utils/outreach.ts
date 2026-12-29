@@ -59,3 +59,7 @@ export function buildMailtoUrl(params: {
   const recipientPart = cleanRecipient ? encodeURIComponent(cleanRecipient) : '';
   return `mailto:${recipientPart}?subject=${encodedSubject}&body=${encodedBody}`;
 }
+
+export function buildWhatsAppUrl(message: string): string {
+  return `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
