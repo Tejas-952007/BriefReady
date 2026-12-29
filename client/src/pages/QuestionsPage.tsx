@@ -4,6 +4,7 @@ import { WorkspaceLayout } from '../components/WorkspaceLayout';
 import { useAnalysisStore } from '../store/useAnalysisStore';
 import type { ClientQuestion, QuestionPriority } from '../types/analysis';
 import { copyToClipboard } from '../utils/clipboard';
+import { buildClientOutreachMessage, buildMailtoUrl } from '../utils/outreach';
 
 export const QuestionsPage: React.FC = () => {
   const {
@@ -24,6 +25,12 @@ export const QuestionsPage: React.FC = () => {
   const [editPriority, setEditPriority] = useState<QuestionPriority>('IMPORTANT');
   const [editReason, setEditReason] = useState('');
   const [editAnswer, setEditAnswer] = useState('');
+  const [emailModal, setEmailModal] = useState<{
+    subject: string;
+    body: string;
+    shareUrl: string | null;
+    recipient: string;
+  } | null>(null);
 
   const { critical, important, optional } = useMemo(() => {
     const c: ClientQuestion[] = [];
@@ -66,39 +73,35 @@ export const QuestionsPage: React.FC = () => {
     else showToast(res.error || 'Copy failed.', 'error');
   };
 
-  const buildClientOutreachMessage = (): { subject: string; body: string } | null => {
+  const ensureShareUrl = async (): Promise<string | null> => {
+    if (analysis.shareToken && !analysis.shareRevoked) {
+      return `${window.location.origin}/share/${analysis.shareToken}`;
+    }
+    const token = await createShareLink();
+    return token ? `${window.location.origin}/share/${token}` : null;
+  };
+
+  const getOutreach = (shareUrl: string | null) => {
     const ordered = [...critical, ...important, ...optional];
-    if (ordered.length === 0) return null;
-    const pending = ordered.filter((q) => !q.answered);
-    const targetQuestions = pending.length > 0 ? pending : ordered;
+    return buildClientOutreachMessage({
+      projectTitle: analysis.brief.title || 'your project',
+      clientName: analysis.brief.clientName,
+      questions: ordered,
+      shareUrl,
+    });
+  };
 
-    const client =
-      analysis.brief.clientName && analysis.brief.clientName !== 'To be confirmed'
-        ? analysis.brief.clientName
-        : '';
-    const greeting = client ? `Hi ${client} team,` : 'Hi,';
-    const projectTitle = analysis.brief.title || 'your project';
-
-    const lines = [
-      greeting,
-      '',
-      `Thanks for sharing the details for ${projectTitle}. Before we finalize the scope, timeline, and estimate, could you please clarify these quick points?`,
-      '',
-      ...targetQuestions.map((q, idx) => `${idx + 1}. ${q.text}`),
-      '',
-      'Once we have your answers, we can lock the brief and get started right away.',
-      '',
-      'Best regards,',
-    ];
-
-    return {
-      subject: `Quick scope questions — ${projectTitle}`,
-      body: lines.join('\n'),
-    };
+  const triggerMailto = (mailtoUrl: string) => {
+    const link = document.createElement('a');
+    link.href = mailtoUrl;
+    link.style.display = 'none';
+    document.body.appendChild(link);
+    link.click();
+    document.body.removeChild(link);
   };
 
   const handleCopyOutreach = async () => {
-    const msg = buildClientOutreachMessage();
+    const msg = getOutreach(activeShareUrl);
     if (!msg) {
       showToast('No questions to copy.', 'info');
       return;
@@ -108,18 +111,29 @@ export const QuestionsPage: React.FC = () => {
     else showToast(res.error || 'Copy failed.', 'error');
   };
 
-  const handleSendEmail = () => {
-    const msg = buildClientOutreachMessage();
+  const handleSendEmail = async () => {
+    const shareUrl = await ensureShareUrl();
+    const msg = getOutreach(shareUrl);
     if (!msg) {
       showToast('No questions to send.', 'info');
       return;
     }
-    const url = `mailto:?subject=${encodeURIComponent(msg.subject)}&body=${encodeURIComponent(msg.body)}`;
-    window.location.href = url;
+    const mailtoUrl = buildMailtoUrl({
+      subject: msg.subject,
+      body: msg.body,
+    });
+    triggerMailto(mailtoUrl);
+    setEmailModal({
+      subject: msg.subject,
+      body: msg.body,
+      shareUrl,
+      recipient: '',
+    });
   };
 
-  const handleSendWhatsApp = () => {
-    const msg = buildClientOutreachMessage();
+  const handleSendWhatsApp = async () => {
+    const shareUrl = await ensureShareUrl();
+    const msg = getOutreach(shareUrl);
     if (!msg) {
       showToast('No questions to send.', 'info');
       return;
@@ -253,12 +267,24 @@ export const QuestionsPage: React.FC = () => {
           <button
             type="button"
             className="br-btn-secondary"
+            style={!activeShareUrl ? { background: '#FFD23F' } : undefined}
             disabled={isSaving}
             onClick={() => void handleCopyShareLink()}
           >
             {activeShareUrl ? 'Copy review link' : 'Share for review'}
           </button>
-          {activeShareUrl && (
+          {!activeShareUrl && (
+        <section
+          className="br-card"
+          style={{ padding: '10px 16px', background: '#FFF4E0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
+        >
+          <span>
+            <strong>Client collaboration:</strong> Generate a no-login review link so your client can view the brief and answer these questions directly.
+          </span>
+        </section>
+      )}
+
+      {activeShareUrl && (
             <button
               type="button"
               className="br-btn-secondary"
@@ -279,14 +305,16 @@ export const QuestionsPage: React.FC = () => {
           <button
             type="button"
             className="br-btn-secondary"
-            onClick={handleSendEmail}
+            disabled={isSaving}
+            onClick={() => void handleSendEmail()}
           >
             Email
           </button>
           <button
             type="button"
             className="br-btn-secondary"
-            onClick={handleSendWhatsApp}
+            disabled={isSaving}
+            onClick={() => void handleSendWhatsApp()}
           >
             WhatsApp
           </button>
@@ -299,6 +327,17 @@ export const QuestionsPage: React.FC = () => {
           </button>
         </div>
       </div>
+
+      {!activeShareUrl && (
+        <section
+          className="br-card"
+          style={{ padding: '10px 16px', background: '#FFF4E0', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}
+        >
+          <span>
+            <strong>Client collaboration:</strong> Generate a no-login review link so your client can view the brief and answer these questions directly.
+          </span>
+        </section>
+      )}
 
       {activeShareUrl && (
         <section className="br-card" style={{ padding: '12px 16px', background: '#FFF4E0' }}>
@@ -340,7 +379,14 @@ export const QuestionsPage: React.FC = () => {
                 </div>
                 <div style={{ marginTop: 4, fontWeight: 600 }}>“{resp.answer}”</div>
                 <div className="br-meta" style={{ fontSize: 12, marginTop: 4 }}>
-                  Status: {resp.status} · Submitted {new Date(resp.submittedAt).toLocaleString()}
+                  {resp.status === 'PENDING_REVIEW'
+                    ? 'Awaiting your review'
+                    : resp.status === 'CLARIFICATION_REQUESTED'
+                      ? 'Clarification requested'
+                      : resp.status === 'ACCEPTED'
+                        ? 'Accepted into brief'
+                        : 'Declined'}{' '}
+                  · Submitted {new Date(resp.submittedAt).toLocaleString()}
                 </div>
               </div>
               {resp.status === 'PENDING_REVIEW' ? (
@@ -392,7 +438,11 @@ export const QuestionsPage: React.FC = () => {
                     padding: '2px 8px',
                   }}
                 >
-                  {resp.status}
+                  {resp.status === 'ACCEPTED'
+                    ? 'Accepted'
+                    : resp.status === 'CLARIFICATION_REQUESTED'
+                      ? 'Clarification requested'
+                      : 'Declined'}
                 </span>
               )}
             </div>
@@ -475,6 +525,86 @@ export const QuestionsPage: React.FC = () => {
               </div>
             </div>
           </form>
+        </div>
+      )}
+      {emailModal && (
+        <div className="br-modal-backdrop" role="dialog" aria-modal="true" aria-label="Email client outreach">
+          <div className="br-modal">
+            <h2 style={{ margin: 0, fontSize: 22 }}>Email client</h2>
+            <p style={{ margin: 0, fontSize: 14, color: '#333' }}>
+              Your browser was asked to open your default email app. If no email handler is
+              configured, copy the email content or review link below.
+            </p>
+            <label>
+              <strong>Recipient email (optional)</strong>
+              <input
+                type="email"
+                className="br-input"
+                placeholder="client@example.com"
+                value={emailModal.recipient}
+                onChange={(e) =>
+                  setEmailModal((prev) => (prev ? { ...prev, recipient: e.target.value } : null))
+                }
+              />
+            </label>
+            <label>
+              <strong>Subject</strong>
+              <input className="br-input" value={emailModal.subject} readOnly />
+            </label>
+            <label>
+              <strong>Email body</strong>
+              <textarea className="br-textarea" rows={6} value={emailModal.body} readOnly />
+            </label>
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', justifyContent: 'space-between' }}>
+              <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="br-btn-secondary"
+                  onClick={async () => {
+                    const fullText = `Subject: ${emailModal.subject}\n\n${emailModal.body}`;
+                    const res = await copyToClipboard(fullText);
+                    if (res.ok) showToast('Email content copied.', 'success');
+                    else showToast(res.error || 'Copy failed.', 'error');
+                  }}
+                >
+                  Copy email content
+                </button>
+                {emailModal.shareUrl && (
+                  <button
+                    type="button"
+                    className="br-btn-secondary"
+                    onClick={async () => {
+                      const res = await copyToClipboard(emailModal.shareUrl!);
+                      if (res.ok) showToast('Review link copied.', 'success');
+                      else showToast(res.error || 'Copy failed.', 'error');
+                    }}
+                  >
+                    Copy review link
+                  </button>
+                )}
+              </div>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <a
+                  className="br-btn-primary"
+                  style={{ minHeight: 44, padding: '0 16px', fontSize: 15 }}
+                  href={buildMailtoUrl({
+                    recipient: emailModal.recipient,
+                    subject: emailModal.subject,
+                    body: emailModal.body,
+                  })}
+                >
+                  Open email app
+                </a>
+                <button
+                  type="button"
+                  className="br-btn-secondary"
+                  onClick={() => setEmailModal(null)}
+                >
+                  Close
+                </button>
+              </div>
+            </div>
+          </div>
         </div>
       )}
     </WorkspaceLayout>
