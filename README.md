@@ -372,6 +372,7 @@ Briefready/
 - **Node.js**: v20+ (verified on v24.14.0)
 - **npm**: v10+ (verified on v11.9.0)
 - **MongoDB**: Running locally on `mongodb://127.0.0.1:27017` (or provide a `MONGODB_URI`)
+- **Gemini API Key** *(optional for deterministic mode / required for live AI extraction)*: Get one from Google AI Studio
 
 ### Local Setup
 
@@ -389,13 +390,19 @@ Briefready/
    ```
 
 3. **Configure environment variables**
-   Create `server/.env` based on `.env.example`:
+   Create `server/.env` based on [`.env.example`](./.env.example):
    ```env
    PORT=5000
    NODE_ENV=development
    MONGODB_URI=mongodb://127.0.0.1:27017/briefready
    CLIENT_ORIGIN=http://localhost:5173,http://localhost:5174
+
+   # Optional: enables live Gemini extraction (deterministic verification runs either way)
+   GEMINI_API_KEY=your_gemini_api_key_here
+   GEMINI_MODEL=gemini-2.5-flash
+   GEMINI_TIMEOUT_MS=30000
    ```
+   > If you want the client to point to a custom API URL instead of Vite's `/api` proxy, create `client/.env` with `VITE_API_BASE_URL=http://localhost:5000/api`.
 
 4. **Start the application**
    Run both the Express API (`:5000`) and Vite dev server (`:5173` / `:5174`) concurrently:
@@ -409,9 +416,20 @@ Briefready/
    ```
 
 5. **Open in browser**
-   Visit `http://localhost:5173` (or the port printed by Vite if `5173` is already occupied).
+   Visit `http://localhost:5173` (or the port printed by Vite if `5173` is already occupied). Health check: `GET http://localhost:5000/api/health`.
 
-### Available Root Scripts (`package.json`)
+### How to Use BriefReady (2-Minute Walkthrough)
+
+1. **Paste or load a sample request (`/analyze`):** Choose one of the 8 project categories (`Website`, `E-commerce`, `Mobile App`, `Software`, `UI/UX`, `General`, `SaaS`, `Branding`), click **Load sample** (or paste any client message up to 6,000 chars), and click **Analyze request**.
+2. **Inspect evidence (`/results`):** Click any **Confirmed** or **Unclear** item to scroll to and highlight the exact source quote in the original message. Edit, delete, or reclassify items as needed.
+3. **Edit & export the brief (`/brief`):** Review the compiled 9-section brief (`"To be confirmed"` marks unresolved items), edit inline, **Save**, or **Download** as **DOCX**, **PDF**, or **Markdown**.
+4. **Track deliverables (`/checklist`):** Check off items, filter by `All` / `Confirmed` / `Pending`, or add/remove tasks.
+5. **Collaborate with the client (`/questions` → `/share/:token`):**
+   - Click **Create review link** and open the generated `/share/<token>` URL in an **Incognito/private window** (no login required).
+   - Submit client answers from the share page, then return to `/questions` to **Accept**, **Reject**, or **Request Clarification**.
+   - Accepted answers update the Brief and Checklist with `[Client-provided]` provenance.
+
+### Available Scripts
 
 | Script | Command | Description |
 |---|---|---|
@@ -419,6 +437,8 @@ Briefready/
 | `npm run build` | `npm --prefix server run build && npm --prefix client run build` | Compiles TypeScript server and Vite production bundle |
 | `npm test` | `npm --prefix server test` | Runs Vitest unit and integration tests |
 | `npm run typecheck` | `npm --prefix server run typecheck && npm --prefix client run typecheck` | Runs `tsc --noEmit` on server and client |
+| `npm --prefix server run eval` | `tsx src/evaluation/runCliBenchmark.ts` | Runs the 48-case deterministic benchmark (`docs/BENCHMARK_REPORT.md` & `.json`) |
+| `npm --prefix server run eval:ai` | `tsx src/evaluation/runCliBenchmark.ts --ai` | Runs the optional Gemini-assisted benchmark (requires `GEMINI_API_KEY`) |
 
 ---
 
@@ -432,9 +452,15 @@ Source of truth: [`.env.example`](./.env.example).
 | `NODE_ENV` | Runtime environment (`development` / `production`) | No | `development` |
 | `MONGODB_URI` | MongoDB connection string | Yes (for persistence) | `mongodb://127.0.0.1:27017/briefready` |
 | `CLIENT_ORIGIN` | Allowed CORS origin(s), comma-separated | No | `http://localhost:5173,http://localhost:5174` |
-| `VITE_API_BASE_URL` | Optional frontend API base URL override | No | `/api` (proxied by Vite to `:5000`) |
+| `GEMINI_API_KEY` | Gemini API key for live AI extraction | No* | — |
+| `GEMINI_API_KEYS` | Comma-separated Gemini keys for rotation | No | — |
+| `GEMINI_MODEL` | Gemini model identifier | No | `gemini-2.5-flash` |
+| `GEMINI_TIMEOUT_MS` | AI request timeout in milliseconds | No | `30000` |
+| `RATE_LIMIT_WINDOW_MS` | Rate-limit window in milliseconds | No | `60000` |
+| `RATE_LIMIT_MAX_AI` | Max AI requests per window | No | `20` |
+| `VITE_API_BASE_URL` | Optional frontend API base URL override (`client/.env`) | No | `/api` (proxied by Vite to `:5000`) |
 
-> Never commit `.env`, `server/.env`, or `client/.env`. All `.env` files are excluded in `.gitignore`.
+> *Client collaboration (`/share/:token`), brief editing, checklist, exports, and deterministic verification/testing work even without `GEMINI_API_KEY`. Never commit `.env`, `server/.env`, or `client/.env`. All `.env` files are excluded in `.gitignore`.
 
 ---
 
